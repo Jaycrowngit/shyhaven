@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { API_INTERNAL_KEY, API_URL } from '../config';
 import type { SkyHavenApi } from './contract';
 import { ApiError, type ApiErrorCode } from './errors';
+import { type ApiOwnListing, toOwnListing } from './from-api';
 
 /**
  * The real SkyHaven API over HTTP (`/v1`, Developer Blueprint section 08).
@@ -116,7 +117,7 @@ export const httpApi: SkyHavenApi = {
   cities: () => get('/search/cities'),
 
   savedListings: (token) => get('/me/saved-listings', { token }),
-  setSaved: (token, listingId, saved) => request(saved ? 'PUT' : 'DELETE', `/me/saved-listings/${listingId}`, { token }),
+  setSaved: (token, listingId, saved) => request(saved ? 'POST' : 'DELETE', `/listings/${listingId}/save`, { token }),
   requestInspection: (token, { listingId, slotAt }) => post(`/listings/${listingId}/inspections`, { token, body: { slotAt } }),
   myInspections: (token) => get('/me/inspections', { token }),
   createBooking: (token, body) => post('/bookings', { token, body }),
@@ -134,8 +135,18 @@ export const httpApi: SkyHavenApi = {
   savePayoutAccount: (token, body) => post('/payout-accounts', { token, body }),
   currentPolicy: (kind) => get('/policies/current', { query: { kind } }),
   acceptPolicy: (token, policyVersionId) => post(`/policies/${policyVersionId}/accept`, { token }),
-  myListings: (token) => get('/landlord/listings', { token }),
-  myListing: (token, listingId) => get(`/landlord/listings/${listingId}`, { token }),
+  myListings: async (token) => {
+    // The API returns 50 at a time; the dashboard lists them all.
+    const all: ApiOwnListing[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await get<{ items: ApiOwnListing[]; nextCursor: string | null }>('/me/listings', { token, query: { limit: 50, cursor } });
+      all.push(...page.items);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor && all.length < 500);
+    return all.map(toOwnListing);
+  },
+  myListing: async (token, listingId) => toOwnListing(await get<ApiOwnListing>(`/me/listings/${listingId}`, { token })),
   createListing: (token, body) => post('/listings', { token, body }),
   updateListing: (token, listingId, body) => request('PATCH', `/listings/${listingId}`, { token, body }),
   submitListing: (token, listingId) => post(`/listings/${listingId}/submit`, { token }),

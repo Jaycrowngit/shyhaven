@@ -164,7 +164,8 @@ export interface PolicyVersion {
 export interface LandlordProfile {
   kycStatus: KycStatus;
   payoutAccount: PayoutAccount | null;
-  currentPolicy: PolicyVersion;
+  /** Null until a landlord policy is published. */
+  currentPolicy: PolicyVersion | null;
   acceptedPolicyVersionId: string | null;
 }
 

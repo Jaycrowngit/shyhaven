@@ -139,7 +139,7 @@ async function View({ params, searchParams }: Pick<PageProps<'/landlord/listings
             {['submitted', 'in_review', 'reserved', 'rented', 'rejected', 'archived'].includes(l.status) && (
               <p className="text-sm text-muted">Nothing to do right now.</p>
             )}
-            <p className="text-xs text-muted">Available from {formatDate(l.availableFrom)} · Updated {formatDateTime(l.updatedAt)}</p>
+            <p className="text-xs text-muted">{l.availableFrom && <>Available from {formatDate(l.availableFrom)} · </>}Updated {formatDateTime(l.updatedAt)}</p>
           </div>
 
         </aside>

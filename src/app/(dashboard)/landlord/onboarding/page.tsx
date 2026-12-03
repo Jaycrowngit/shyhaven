@@ -30,7 +30,8 @@ export default function OnboardingPage() {
 async function Steps() {
   const { token } = await requireLandlord('/landlord/onboarding');
   const [profile, banks] = await Promise.all([api.landlordProfile(token), getBanks()]);
-  const policyAccepted = profile.acceptedPolicyVersionId === profile.currentPolicy.id;
+  const policy = profile.currentPolicy;
+  const policyAccepted = !policy || profile.acceptedPolicyVersionId === policy.id;
   const hadOlderPolicy = !!profile.acceptedPolicyVersionId && !policyAccepted;
 
   return (
@@ -72,26 +73,29 @@ async function Steps() {
         )}
       </Step>
 
-      <Step n={3} title={profile.currentPolicy.title} done={policyAccepted}>
-        {hadOlderPolicy && <Badge tone="warning">Updated: please review and accept version {profile.currentPolicy.version}</Badge>}
-        <div className="max-h-64 overflow-y-auto rounded-[10px] border border-border bg-bg p-4 text-sm leading-relaxed">
-          {profile.currentPolicy.bodyMd.split('\n\n').map((p, i) => (
-            <p key={i} className="mb-3 last:mb-0">
-              {p}
-            </p>
-          ))}
-        </div>
-        <p className="text-xs text-muted">
-          Version {profile.currentPolicy.version}, published {formatDate(profile.currentPolicy.publishedAt)}.
-        </p>
-        {policyAccepted ? (
-          <p className="text-sm text-muted">You accepted this version.</p>
-        ) : (
-          <ActionButton action={acceptPolicyAction.bind(null, profile.currentPolicy.id)} className={`${btn.primary} self-start`} pendingLabel="Saving…">
-            I agree to the landlord policy
-          </ActionButton>
-        )}
-      </Step>
+      {/* No step until a landlord policy is published: there is nothing to accept yet. */}
+      {policy && (
+        <Step n={3} title={policy.title} done={policyAccepted}>
+          {hadOlderPolicy && <Badge tone="warning">Updated: please review and accept version {policy.version}</Badge>}
+          <div className="max-h-64 overflow-y-auto rounded-[10px] border border-border bg-bg p-4 text-sm leading-relaxed">
+            {policy.bodyMd.split('\n\n').map((p, i) => (
+              <p key={i} className="mb-3 last:mb-0">
+                {p}
+              </p>
+            ))}
+          </div>
+          <p className="text-xs text-muted">
+            Version {policy.version}, published {formatDate(policy.publishedAt)}.
+          </p>
+          {policyAccepted ? (
+            <p className="text-sm text-muted">You accepted this version.</p>
+          ) : (
+            <ActionButton action={acceptPolicyAction.bind(null, policy.id)} className={`${btn.primary} self-start`} pendingLabel="Saving…">
+              I agree to the landlord policy
+            </ActionButton>
+          )}
+        </Step>
+      )}
 
       {isSetupComplete(profile) && (
         <li className={`${card} flex flex-wrap items-center justify-between gap-4 border-verified/40 p-5`}>
