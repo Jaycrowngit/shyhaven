@@ -3,17 +3,11 @@
 import { refresh, updateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, isApiError } from '@/lib/api';
-import { requireLandlord, requireUser } from '@/lib/dal';
+import { requireLandlord } from '@/lib/dal';
 import type { FormState } from '@/lib/form-state';
 import { fieldErrors, listingDraftSchema, payoutAccountSchema } from '@/lib/schemas';
 
 const message = (e: unknown, fallback: string) => (isApiError(e) ? e.message : fallback);
-
-export async function becomeLandlordAction() {
-  const { token } = await requireUser('/landlord/start');
-  await api.becomeLandlord(token);
-  redirect('/landlord/onboarding');
-}
 
 export async function startKycAction(): Promise<FormState> {
   const { token } = await requireLandlord('/landlord/onboarding');

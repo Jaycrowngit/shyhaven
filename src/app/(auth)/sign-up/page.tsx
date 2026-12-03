@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { SignUpFlow } from '@/components/auth/sign-up-flow';
 import { Skeleton } from '@/components/ui';
 import { getCurrentUser } from '@/lib/dal';
+import { destinationFor } from '@/lib/portal';
 import { safeNext } from '@/lib/session';
 
 export const metadata: Metadata = {
@@ -23,7 +24,8 @@ export default function SignUpPage({ searchParams }: PageProps<'/sign-up'>) {
 async function SignUp({ searchParams }: { searchParams: PageProps<'/sign-up'>['searchParams'] }) {
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  const next = safeNext(one(sp.next), '/homes');
-  if (await getCurrentUser()) redirect(next);
+  const user = await getCurrentUser();
+  if (user) redirect(destinationFor(user, one(sp.next)));
+  const next = safeNext(one(sp.next));
   return <SignUpFlow next={next} intent={one(sp.intent) === 'list' ? 'list' : 'rent'} />;
 }

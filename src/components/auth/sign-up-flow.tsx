@@ -128,6 +128,9 @@ export function SignUpFlow({ next, intent }: { next: string; intent: 'rent' | 'l
                   );
                 })}
               </div>
+              <p className="text-sm text-muted">
+                An account is either a tenant or a landlord account, and this can’t be changed later. To do both, use a different phone number for each.
+              </p>
             </StepForm>
           )}
 
@@ -196,7 +199,7 @@ export function SignUpFlow({ next, intent }: { next: string; intent: 'rent' | 'l
       {step < 3 && (
         <p className="mt-8 text-center text-sm text-muted">
           Already have an account?{' '}
-          <Link href={`/sign-in?next=${encodeURIComponent(next)}`} className="font-semibold text-primary hover:underline">
+          <Link href={next ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in'} className="font-semibold text-primary hover:underline">
             Sign in
           </Link>
         </p>
@@ -268,7 +271,7 @@ function VerifyStep({ start, next, onBack }: { start: SignUpState; next: string;
         <FormAlert>{state.error}</FormAlert>
         {state.step === 'details' && (
           <p className="text-sm">
-            <Link href={`/sign-in?next=${encodeURIComponent(next)}`} className="font-semibold text-primary hover:underline">
+            <Link href={next ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in'} className="font-semibold text-primary hover:underline">
               Go to sign in
             </Link>{' '}
             or{' '}

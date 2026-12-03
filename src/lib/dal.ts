@@ -3,6 +3,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { api, isApiError } from './api';
+import { PORTAL_HOME, portalOf, type Portal } from './portal';
 import { getAccessToken } from './session';
 import type { PolicyVersion, SearchParams, User } from './types';
 
@@ -51,11 +52,20 @@ export async function requireUser(returnTo: string): Promise<{ user: User; token
   return { user, token };
 }
 
-export async function requireLandlord(returnTo: string) {
+/**
+ * Role guards. Every tenant page and action calls `requireTenant`, every landlord one `requireLandlord`.
+ * Signed-in users on the wrong side are sent to their own dashboard, so a tenant can never open landlord pages
+ * and a landlord can never act as a tenant. The API enforces the same rule on its side.
+ */
+async function requirePortal(portal: Portal, returnTo: string): Promise<{ user: User; token: string }> {
   const session = await requireUser(returnTo);
-  if (!session.user.roles.includes('landlord')) redirect('/landlord/start');
+  const own = portalOf(session.user);
+  if (own !== portal) redirect(PORTAL_HOME[own]);
   return session;
 }
+
+export const requireTenant = (returnTo: string) => requirePortal('tenant', returnTo);
+export const requireLandlord = (returnTo: string) => requirePortal('landlord', returnTo);
 
 // ---------- Public, cached ----------
 

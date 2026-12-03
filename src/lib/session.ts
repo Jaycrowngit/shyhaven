@@ -21,6 +21,10 @@ export async function getAccessToken(): Promise<string | undefined> {
   return (await cookies()).get(ACCESS_COOKIE)?.value;
 }
 
+export async function getRefreshToken(): Promise<string | undefined> {
+  return (await cookies()).get(REFRESH_COOKIE)?.value;
+}
+
 export async function setSession(tokens: AuthTokens): Promise<void> {
   const jar = await cookies();
   jar.set(ACCESS_COOKIE, tokens.accessToken, { ...cookieOptions, maxAge: tokens.expiresIn });
@@ -33,7 +37,10 @@ export async function clearSession(): Promise<void> {
   jar.delete(REFRESH_COOKIE);
 }
 
-/** Only same-site paths are allowed as a post-sign-in destination, to prevent open redirects. */
-export function safeNext(next: unknown, fallback = '/account'): string {
+/**
+ * Only same-site paths are allowed as a post-sign-in destination, to prevent open redirects. Returns '' (none) by
+ * default; after sign-in, `destinationFor` in lib/portal.ts picks the account's own dashboard instead.
+ */
+export function safeNext(next: unknown, fallback = ''): string {
   return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : fallback;
 }

@@ -52,7 +52,7 @@ export const SEED_USERS: SeedUser[] = ['Chioma Eze', 'Ibrahim Musa', 'Funke Adey
   name,
   phone: null,
   email: null,
-  roles: ['tenant', 'landlord'] as Role[],
+  roles: ['landlord'] as Role[],
   kyc: 'verified' as KycStatus,
   payout: { bankCode: '044', bankName: 'Access Bank', accountLast4: `100${i}`, accountName: name.toUpperCase() },
   acceptedPolicyVersion: 2,

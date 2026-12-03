@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState, useTransition } from 'react';
 import { saveListingAction } from '@/app/actions/landlord';
 import { formatMoney, LISTING_TYPE_LABEL } from '@/lib/format';
@@ -236,7 +237,7 @@ export function ListingWizard({
             {contactHits.length > 0 && <ContactWarning hits={contactHits.map((h) => h.text)} />}
             {!canSubmit && (
               <Alert tone="warning">
-                You can save this as a draft now. To submit it for review, finish your <a href="/landlord/onboarding" className="font-semibold underline">account setup</a> first.
+                You can save this as a draft now. To submit it for review, finish your <Link href="/landlord/onboarding" className="font-semibold underline">account setup</Link> first.
               </Alert>
             )}
             <p className="text-sm text-muted">

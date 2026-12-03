@@ -1,5 +1,6 @@
 import 'server-only';
-import { API_URL } from '../config';
+import { headers } from 'next/headers';
+import { API_INTERNAL_KEY, API_URL } from '../config';
 import type { SkyHavenApi } from './contract';
 import { ApiError, type ApiErrorCode } from './errors';
 
@@ -22,13 +23,38 @@ const STATUS_CODES: Record<number, ApiErrorCode> = {
   429: 'rate_limited',
 };
 
+/**
+ * The visitor's IP and browser, for the API's per-visitor rate limits and audit logs. Without this every request
+ * would look like it came from this server. Only sent with the shared key, which the API checks.
+ */
+async function visitorHeaders(): Promise<Record<string, string>> {
+  if (!API_INTERNAL_KEY) return {};
+  const h = await headers();
+  const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || '';
+  const userAgent = h.get('user-agent') ?? '';
+  return {
+    'X-Internal-Key': API_INTERNAL_KEY,
+    ...(ip ? { 'X-Client-IP': ip } : {}),
+    ...(userAgent ? { 'X-Client-User-Agent': userAgent.slice(0, 300) } : {}),
+  };
+}
+
 async function request<T>(
   method: Method,
   path: string,
-  opts: { token?: string; body?: unknown; query?: Record<string, string | number | undefined>; headers?: Record<string, string> } = {},
+  opts: {
+    token?: string;
+    body?: unknown;
+    query?: Record<string, string | number | undefined>;
+    headers?: Record<string, string>;
+    /** Sign-in, sign-up and reset calls: forward the visitor (calls with a token always do). */
+    visitor?: boolean;
+  } = {},
 ): Promise<T> {
   const url = new URL(`${API_URL}${path}`);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
+  // Never for public cached reads: they run outside any request, where headers() isn't available.
+  const visitor = opts.visitor || opts.token ? await visitorHeaders() : {};
 
   let res: Response;
   try {
@@ -38,6 +64,7 @@ async function request<T>(
         Accept: 'application/json',
         ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+        ...visitor,
         ...opts.headers,
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -61,16 +88,16 @@ const get = <T>(path: string, opts?: Parameters<typeof request>[2]) => request<T
 const post = <T>(path: string, opts?: Parameters<typeof request>[2]) => request<T>('POST', path, opts);
 
 export const httpApi: SkyHavenApi = {
-  startSignup: (body) => post('/auth/signup', { body }),
-  resendSignupCode: (signupId) => post('/auth/signup/resend', { body: { signupId } }),
-  completeSignup: (body) => post('/auth/signup/verify', { body }),
-  login: (body) => post('/auth/login', { body }),
-  requestPasswordReset: (body) => post('/auth/password/forgot', { body }),
-  verifyPasswordReset: (body) => post('/auth/password/verify', { body }),
-  completePasswordReset: (body) => post('/auth/password/reset', { body }),
-  requestOtp: (body) => post('/auth/otp/request', { body }),
-  verifyOtp: (body) => post('/auth/otp/verify', { body }),
-  refresh: (refreshToken) => post('/auth/refresh', { body: { refreshToken } }),
+  startSignup: (body) => post('/auth/signup', { body, visitor: true }),
+  resendSignupCode: (signupId) => post('/auth/signup/resend', { body: { signupId }, visitor: true }),
+  completeSignup: (body) => post('/auth/signup/verify', { body, visitor: true }),
+  login: (body) => post('/auth/login', { body, visitor: true }),
+  requestPasswordReset: (body) => post('/auth/password/forgot', { body, visitor: true }),
+  verifyPasswordReset: (body) => post('/auth/password/verify', { body, visitor: true }),
+  completePasswordReset: (body) => post('/auth/password/reset', { body, visitor: true }),
+  requestOtp: (body) => post('/auth/otp/request', { body, visitor: true }),
+  verifyOtp: (body) => post('/auth/otp/verify', { body, visitor: true }),
+  refresh: (refreshToken) => post('/auth/refresh', { body: { refreshToken }, visitor: true }),
   logout: (token) => post('/auth/logout', { token }),
   me: (token) => get('/me', { token }),
   updateProfile: (token, body) => request('PATCH', '/me', { token, body }),
@@ -101,7 +128,6 @@ export const httpApi: SkyHavenApi = {
   confirmMoveIn: (token, bookingId) => post(`/bookings/${bookingId}/confirm-move-in`, { token }),
   openDispute: (token, bookingId, body) => post(`/bookings/${bookingId}/disputes`, { token, body }),
 
-  becomeLandlord: (token) => post('/me/roles/landlord', { token }),
   landlordProfile: (token) => get('/landlord/profile', { token }),
   startKyc: (token) => post('/kyc/sessions', { token }),
   banks: () => get('/payout-accounts/banks'),

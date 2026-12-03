@@ -52,7 +52,7 @@ The web app calls the API only from the server. Tokens live in httpOnly cookies,
 
 | Path | What it holds |
 |---|---|
-| `src/app/` | Pages. Public: `/`, `/homes`, `/homes/[slug]`, `/how-it-works`, `/landlords`. Tenant: `/account`, `/account/saved`, `/bookings/[id]`. Landlord: `/landlord`, `/landlord/onboarding`, `/landlord/listings/new`, `/landlord/listings/[id]`. |
+| `src/app/` | Pages. Public: `/`, `/homes`, `/homes/[slug]`, `/how-it-works`, `/landlords`. Tenant dashboard: `/tenant`, `/tenant/saved`, `/tenant/bookings/[id]`. Landlord dashboard: `/landlord`, `/landlord/onboarding`, `/landlord/listings/new`, `/landlord/listings/[id]`. Each account is a tenant or a landlord, never both; `src/lib/portal.ts` decides which dashboard, and `requireTenant` / `requireLandlord` in `src/lib/dal.ts` guard every page and action. |
 | `src/app/actions/` | Server Actions. Each one checks the session itself; never trust that a page was protected. |
 | `src/lib/api/contract.ts` | The API as the web app uses it: one method per `/v1` route. |
 | `src/lib/api/http.ts` | The real API over HTTP. |

@@ -8,6 +8,12 @@ import 'server-only';
  */
 export const API_URL = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/v1';
 
+/**
+ * Shared secret with the API (its INTERNAL_API_KEY). Lets this server pass on the visitor's IP and browser,
+ * so the API rate-limits and audits each visitor instead of treating every request as this server.
+ */
+export const API_INTERNAL_KEY = process.env.API_INTERNAL_KEY;
+
 export const LISTINGS_SOURCE: 'sample' | 'api' = process.env.SKYHAVEN_LISTINGS_SOURCE === 'api' ? 'api' : 'sample';
 
 /** Sample homes use stock photos, so the whole site stays out of search engines while they are shown. */

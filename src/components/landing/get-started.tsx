@@ -10,23 +10,27 @@ export function GetStarted() {
     <section id="get-started" className="shell scroll-mt-20 bg-white pb-[clamp(56px,7vw,96px)]">
       <motion.div
         className="relative isolate overflow-hidden rounded-[32px] bg-[#0E2A47] px-6 py-16 text-white sm:px-12 sm:py-20"
-        initial={{ opacity: 0, y: 40, scale: 0.98 }}
-        whileInView={{ opacity: 1, y: 0, scale: 1 }}
+        initial="hidden"
+        whileInView="show"
         viewport={{ once: true, margin: '0px 0px -10% 0px' }}
-        transition={{ duration: 0.9, ease }}
+        variants={{
+          hidden: { opacity: 0, y: 40, scale: 0.98 },
+          show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.9, ease } },
+        }}
       >
         {/* The brand mark at sky scale: sky line, roof, and the sun rising */}
         <svg viewBox="0 0 100 100" className="absolute -right-16 -bottom-10 -z-10 h-[420px] w-[420px] opacity-[0.16] sm:h-[520px] sm:w-[520px]" aria-hidden>
           <motion.path d="M30 21.5 50 4.5 70 21.5" fill="none" stroke="#8DB4FA" strokeWidth="3" strokeLinecap="round" initial={{ pathLength: 0 }} whileInView={{ pathLength: 1 }} viewport={{ once: true }} transition={{ duration: 1.2, delay: 0.3, ease }} />
           <motion.path d="M9 52 50 17 91 52" fill="none" stroke="#FFFFFF" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} whileInView={{ pathLength: 1 }} viewport={{ once: true }} transition={{ duration: 1.4, delay: 0.5, ease }} />
         </svg>
+        {/* Rises with the card, not on its own: it starts below the card's clipped edge, where it never counts as in view on phones. */}
         <motion.div
           className="absolute -bottom-32 -left-20 -z-10 h-64 w-64 rounded-full bg-accent sm:h-80 sm:w-80"
           style={{ boxShadow: '0 0 0 18px rgba(232,150,43,.18), 0 0 0 40px rgba(232,150,43,.08)' }}
-          initial={{ y: 140, opacity: 0 }}
-          whileInView={{ y: 0, opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 1.6, delay: 0.3, ease }}
+          variants={{
+            hidden: { y: 140, opacity: 0 },
+            show: { y: 0, opacity: 1, transition: { duration: 1.6, delay: 0.3, ease } },
+          }}
           aria-hidden
         />
 

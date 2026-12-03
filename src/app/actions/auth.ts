@@ -15,7 +15,8 @@ import {
   signInSchema,
   signUpSchema,
 } from '@/lib/schemas';
-import { clearSession, cookieOptions, getAccessToken, safeNext, setSession } from '@/lib/session';
+import { destinationFor, PORTAL_HOME, portalOf } from '@/lib/portal';
+import { clearSession, cookieOptions, getAccessToken, setSession } from '@/lib/session';
 
 const message = (e: unknown, fallback: string) => (isApiError(e) ? e.message : fallback);
 
@@ -62,14 +63,18 @@ export async function verifySignUpAction(prev: SignUpState, formData: FormData):
   const parsed = codeSchema.safeParse({ code: formData.get('code') });
   if (!parsed.success) return { ...prev, error: undefined, fields: fieldErrors(parsed.error) };
   if (!prev.signupId) return { step: 'details', values: prev.values, error: 'Please start again.' };
+  let destination: string;
   try {
-    await setSession(await api.completeSignup({ signupId: prev.signupId, code: parsed.data.code }));
+    const { user, ...tokens } = await api.completeSignup({ signupId: prev.signupId, code: parsed.data.code });
+    await setSession(tokens);
+    // New landlords start with account setup; new tenants go where they were heading, or to their dashboard.
+    destination = portalOf(user) === 'landlord' ? '/landlord/onboarding' : destinationFor(user, formData.get('next'));
   } catch (e) {
     // A number that is already registered sends the user back to the details step with the message.
     if (isApiError(e) && (e.code === 'conflict' || e.code === 'not_found')) return { step: 'details', values: prev.values, error: e.message };
     return { ...prev, fields: undefined, error: message(e, 'We couldn’t check that code. Please try again.') };
   }
-  redirect(prev.values?.intent === 'list' ? '/landlord/onboarding' : safeNext(formData.get('next'), '/homes'));
+  redirect(destination);
 }
 
 export async function resendSignUpCodeAction(signupId: string): Promise<CodeStep> {
@@ -91,12 +96,15 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   const identifier = String(formData.get('identifier') ?? '');
   const parsed = signInSchema.safeParse({ identifier, password: formData.get('password') ?? '' });
   if (!parsed.success) return { identifier, fields: fieldErrors(parsed.error) };
+  let destination: string;
   try {
-    await setSession(await api.login({ identifier: parsed.data.identifier.destination, password: parsed.data.password }));
+    const { user, ...tokens } = await api.login({ identifier: parsed.data.identifier.destination, password: parsed.data.password });
+    await setSession(tokens);
+    destination = destinationFor(user, formData.get('next'));
   } catch (e) {
     return { identifier, error: message(e, 'We couldn’t sign you in. Please try again.') };
   }
-  redirect(safeNext(formData.get('next'), '/homes'));
+  redirect(destination);
 }
 
 // ---------------------------------------------------------------- Sign in with a one-time code
@@ -120,12 +128,15 @@ export async function requestOtpAction(_prev: OtpState, formData: FormData): Pro
 export async function verifyOtpAction(prev: OtpState, formData: FormData): Promise<OtpState> {
   const parsed = otpVerifySchema.safeParse({ destination: prev.destination, code: formData.get('code') });
   if (!parsed.success) return { ...prev, error: undefined, fields: fieldErrors(parsed.error) };
+  let destination: string;
   try {
-    await setSession(await api.verifyOtp(parsed.data));
+    const { user, ...tokens } = await api.verifyOtp(parsed.data);
+    await setSession(tokens);
+    destination = destinationFor(user, formData.get('next'));
   } catch (e) {
     return { ...prev, fields: undefined, error: message(e, 'We couldn’t sign you in. Please try again.') };
   }
-  redirect(safeNext(formData.get('next'), '/homes'));
+  redirect(destination);
 }
 
 // ---------------------------------------------------------------- Forgot password
@@ -181,10 +192,12 @@ export async function resetPasswordAction(prev: ResetState, formData: FormData):
   const jar = await cookies();
   const resetToken = jar.get(RESET_COOKIE)?.value;
   if (!resetToken) return { step: 'request', identifier: prev.identifier, error: 'This reset has expired. Please start again.' };
+  let home: string;
   try {
-    const session = await api.completePasswordReset({ resetToken, password: parsed.data.password });
+    const { user, ...tokens } = await api.completePasswordReset({ resetToken, password: parsed.data.password });
     jar.delete({ name: RESET_COOKIE, path: '/forgot-password' });
-    await setSession(session);
+    await setSession(tokens);
+    home = PORTAL_HOME[portalOf(user)];
   } catch (e) {
     if (isApiError(e) && e.code === 'not_found') {
       jar.delete({ name: RESET_COOKIE, path: '/forgot-password' });
@@ -192,7 +205,7 @@ export async function resetPasswordAction(prev: ResetState, formData: FormData):
     }
     return { ...prev, error: message(e, 'We couldn’t change your password. Please try again.'), fields: isApiError(e) ? e.fields : undefined };
   }
-  redirect('/account?password=reset');
+  redirect(`${home}?password=reset`);
 }
 
 // ---------------------------------------------------------------- Sign out
@@ -201,5 +214,6 @@ export async function signOutAction() {
   const token = await getAccessToken();
   if (token) await api.logout(token).catch(() => undefined);
   await clearSession();
-  redirect('/');
+  // Back to the sign-in screen, not the marketing landing page.
+  redirect('/sign-in');
 }

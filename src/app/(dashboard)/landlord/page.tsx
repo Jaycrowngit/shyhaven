@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { PasswordResetNotice } from '@/components/dashboard/dashboard-shell';
 import { PanelSkeleton } from '@/components/skeletons';
 import { Badge, btn, card, CheckIcon, EmptyState, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -11,11 +12,16 @@ import { isSetupComplete, setupSteps } from '@/lib/landlord';
 
 export const metadata: Metadata = { title: 'Landlord dashboard', robots: { index: false } };
 
-export default function LandlordDashboard() {
+export default function LandlordDashboard({ searchParams }: PageProps<'/landlord'>) {
   return (
-    <Suspense fallback={<PanelSkeleton rows={4} />}>
-      <Dashboard />
-    </Suspense>
+    <>
+      <Suspense>
+        <PasswordResetNotice searchParams={searchParams} />
+      </Suspense>
+      <Suspense fallback={<PanelSkeleton rows={4} />}>
+        <Dashboard />
+      </Suspense>
+    </>
   );
 }
 

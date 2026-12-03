@@ -4,7 +4,8 @@ import { bedsLabel, formatMoney, LISTING_TYPE_LABEL } from '@/lib/format';
 import type { ListingSummary } from '@/lib/types';
 import { BathIcon, BedIcon, PinIcon, SampleBadge, VerifiedBadge } from './ui';
 
-export function ListingCard({ listing, priority = false }: { listing: ListingSummary; priority?: boolean }) {
+/** `base` is where the card links: the public `/homes` pages, or `/tenant/homes` inside the tenant dashboard. */
+export function ListingCard({ listing, priority = false, base = '/homes' }: { listing: ListingSummary; priority?: boolean; base?: string }) {
   return (
     <article className="group relative flex w-full flex-col overflow-hidden rounded-[14px] border border-border bg-surface transition-shadow hover:shadow-lg hover:shadow-navy/5">
       <div className="relative aspect-[4/3] overflow-hidden bg-border/40">
@@ -27,7 +28,7 @@ export function ListingCard({ listing, priority = false }: { listing: ListingSum
           <span className="text-sm font-medium text-muted"> / year</span>
         </p>
         <h3 className="line-clamp-2 text-[15px] font-semibold text-text">
-          <Link href={`/homes/${listing.slug}`} className="after:absolute after:inset-0">
+          <Link href={`${base}/${listing.slug}`} className="after:absolute after:inset-0">
             {listing.title}
           </Link>
         </h3>
@@ -51,13 +52,13 @@ export function ListingCard({ listing, priority = false }: { listing: ListingSum
   );
 }
 
-export function ListingGrid({ listings, priorityCount = 0 }: { listings: ListingSummary[]; priorityCount?: number }) {
+export function ListingGrid({ listings, priorityCount = 0, base }: { listings: ListingSummary[]; priorityCount?: number; base?: string }) {
   return (
     <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
       {listings.map((l, i) => (
         <li key={l.id} className="flex">
           <div className="flex w-full">
-            <ListingCard listing={l} priority={i < priorityCount} />
+            <ListingCard listing={l} priority={i < priorityCount} base={base} />
           </div>
         </li>
       ))}

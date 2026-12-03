@@ -9,7 +9,7 @@ const COLUMNS = [
       { href: '/homes', label: 'Find a home' },
       { href: '/how-it-works', label: 'How it works' },
       { href: '/trust-and-safety', label: 'Trust & safety' },
-      { href: '/account', label: 'My rentals' },
+      { href: '/tenant', label: 'My rentals' },
     ],
   },
   {

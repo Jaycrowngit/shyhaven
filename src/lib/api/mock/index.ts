@@ -361,6 +361,13 @@ function requireRole(user: UserRow, role: User['roles'][number]) {
   if (!user.roles.includes(role)) throw new ApiError('forbidden', 'Your account can’t do that yet.', 403);
 }
 
+/** Renting, saving homes and inspections are for tenant accounts only; landlord accounts get 403, like the API. */
+function tenantFor(d: Db, token: string): UserRow {
+  const user = userFor(d, token);
+  requireRole(user, 'tenant');
+  return user;
+}
+
 function issueTokens(d: Db, userId: string) {
   const accessToken = `mock_at_${crypto.randomUUID()}`;
   const refreshToken = `mock_rt_${crypto.randomUUID()}`;
@@ -659,7 +666,8 @@ const mockImpl: MockApi = {
       name: s.name,
       phone: s.phone,
       email: s.email,
-      roles: s.intent === 'list' ? ['tenant', 'landlord'] : ['tenant'],
+      // One role per account: landlords and tenants never share an account.
+      roles: s.intent === 'list' ? ['landlord'] : ['tenant'],
       kyc: 'not_started',
       payout: null,
       payoutHoldUntil: null,
@@ -843,7 +851,7 @@ const mockImpl: MockApi = {
 
   async savedListings(token) {
     const d = db();
-    const user = userFor(d, token);
+    const user = tenantFor(d, token);
     return [...d.saved]
       .filter((k) => k.startsWith(`${user.id}:`))
       .map((k) => d.listings.get(k.split(':')[1]))
@@ -853,7 +861,7 @@ const mockImpl: MockApi = {
 
   async setSaved(token, listingId, saved) {
     const d = db();
-    const user = userFor(d, token);
+    const user = tenantFor(d, token);
     if (!d.listings.has(listingId)) throw new ApiError('not_found', 'Listing not found.', 404);
     const key = `${user.id}:${listingId}`;
     if (saved) d.saved.add(key);
@@ -881,7 +889,7 @@ const mockImpl: MockApi = {
 
   async myInspections(token) {
     const d = db();
-    const user = userFor(d, token);
+    const user = tenantFor(d, token);
     return [...d.inspections.values()]
       .filter((i) => i.tenantId === user.id)
       .sort((a, b) => a.slotAt.localeCompare(b.slotAt))
@@ -927,7 +935,7 @@ const mockImpl: MockApi = {
 
   async initPayment(token, bookingId, idempotencyKey) {
     const d = db();
-    const user = userFor(d, token);
+    const user = tenantFor(d, token);
     const cached = d.idempotency.get(`${user.id}:${idempotencyKey}`);
     if (cached) return cached;
     const b = ownedBooking(d, user, bookingId);
@@ -953,7 +961,7 @@ const mockImpl: MockApi = {
 
   async myBookings(token) {
     const d = db();
-    const user = userFor(d, token);
+    const user = tenantFor(d, token);
     return [...d.bookings.values()]
       .filter((b) => b.tenantId === user.id)
       .sort((a, b) => b.createdAt - a.createdAt)
@@ -962,12 +970,12 @@ const mockImpl: MockApi = {
 
   async getBooking(token, bookingId) {
     const d = db();
-    return toBooking(d, ownedBooking(d, userFor(d, token), bookingId));
+    return toBooking(d, ownedBooking(d, tenantFor(d, token), bookingId));
   },
 
   async confirmMoveIn(token, bookingId) {
     const d = db();
-    const b = ownedBooking(d, userFor(d, token), bookingId);
+    const b = ownedBooking(d, tenantFor(d, token), bookingId);
     if (b.status !== 'paid_held') throw new ApiError('conflict', 'This booking can’t be confirmed now.', 409);
     release(d, b, 'Tenant confirmed move-in');
     return toBooking(d, b);
@@ -975,17 +983,11 @@ const mockImpl: MockApi = {
 
   async openDispute(token, bookingId, { reason }) {
     const d = db();
-    const b = ownedBooking(d, userFor(d, token), bookingId);
+    const b = ownedBooking(d, tenantFor(d, token), bookingId);
     if (b.status !== 'paid_held') throw new ApiError('conflict', 'You can report a problem only while rent is held.', 409);
     b.status = 'disputed';
     b.dispute = { reason, openedAt: iso(now()), status: 'open' };
     return toBooking(d, b);
-  },
-
-  async becomeLandlord(token) {
-    const user = userFor(db(), token);
-    if (!user.roles.includes('landlord')) user.roles.push('landlord');
-    return toUser(user);
   },
 
   async landlordProfile(token) {

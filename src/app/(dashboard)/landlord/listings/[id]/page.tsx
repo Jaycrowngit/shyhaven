@@ -55,8 +55,8 @@ async function View({ params, searchParams }: Pick<PageProps<'/landlord/listings
         </div>
         <div className="flex flex-wrap gap-2">
           {l.status === 'published' && (
-            <Link href={`/homes/${l.slug}`} className={btn.secondary}>
-              View live listing
+            <Link href={`/landlord/listings/${l.id}/preview`} className={btn.secondary}>
+              Preview as tenants see it
             </Link>
           )}
           {editable && (

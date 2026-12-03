@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { signOutAction } from '@/app/actions/auth';
 import { getCurrentUser } from '@/lib/dal';
+import { portalOf } from '@/lib/portal';
 import { NavBar } from './nav-bar';
 import { btn, Skeleton } from './ui';
 
@@ -49,11 +50,17 @@ async function UserNav({ variant }: { variant: 'desktop' | 'mobile' }) {
     );
   }
 
-  const links = [
-    { href: '/account', label: 'My rentals' },
-    { href: '/account/saved', label: 'Saved homes' },
-    user.roles.includes('landlord') ? { href: '/landlord', label: 'Landlord dashboard' } : { href: '/landlord/start', label: 'List your property' },
-  ];
+  // Only the dashboard this account belongs to: a tenant never sees landlord links, and the reverse.
+  const links =
+    portalOf(user) === 'landlord'
+      ? [
+          { href: '/landlord', label: 'Landlord dashboard' },
+          { href: '/landlord/listings/new', label: 'Add a listing' },
+        ]
+      : [
+          { href: '/tenant', label: 'My rentals' },
+          { href: '/tenant/saved', label: 'Saved homes' },
+        ];
 
   if (mobile) {
     return (

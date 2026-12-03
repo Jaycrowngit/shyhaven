@@ -26,8 +26,7 @@ const passCooldown = () => vi.setSystemTime(Date.now() + 61_000);
 
 /** A landlord who has finished setup: identity, payout account, current policy. */
 async function readyLandlord(phone: string, name = 'Ngozi Okafor') {
-  const token = await signIn(phone, name);
-  await api.becomeLandlord(token);
+  const token = await signUp(phone, name, { intent: 'list' });
   await api.startKyc(token);
   await api.savePayoutAccount(token, { bankCode: '058', accountNumber: '0123456789' });
   await api.acceptPolicy(token, (await api.currentPolicy('landlord')).id);
@@ -102,9 +101,9 @@ describe('sign-up', () => {
     await expect(api.completeSignup({ signupId, code: devCode! })).rejects.toMatchObject({ code: 'not_found' }); // single use
   });
 
-  it('gives landlords the landlord role straight away', async () => {
+  it('gives landlords only the landlord role: one role per account', async () => {
     const token = await signUp(phone, 'Tunde Bakare', { intent: 'list' });
-    expect((await api.me(token)).roles).toEqual(['tenant', 'landlord']);
+    expect((await api.me(token)).roles).toEqual(['landlord']);
   });
 
   it('only reveals that a number is registered after the code proves it is theirs', async () => {
@@ -310,10 +309,35 @@ describe('renter: book, pay, move in (Blueprint 05 and 06)', () => {
   });
 });
 
+describe('roles: tenant and landlord accounts are separate', () => {
+  it('refuses every renting action to a landlord account', async () => {
+    const landlord = await signUp('+2348099999999', 'Ngozi Okafor', { intent: 'list' });
+    const listing = (await api.getListing(OGBA))!;
+    const forbidden = { code: 'forbidden' };
+    await expect(api.createBooking(landlord, { listingId: listing.id, moveInDate: listing.availableFrom })).rejects.toMatchObject(forbidden);
+    await expect(api.requestInspection(landlord, { listingId: listing.id, slotAt: (await api.inspectionSlots(listing.id))[0] })).rejects.toMatchObject(
+      forbidden,
+    );
+    await expect(api.setSaved(landlord, listing.id, true)).rejects.toMatchObject(forbidden);
+    await expect(api.savedListings(landlord)).rejects.toMatchObject(forbidden);
+    await expect(api.myBookings(landlord)).rejects.toMatchObject(forbidden);
+    await expect(api.myInspections(landlord)).rejects.toMatchObject(forbidden);
+  });
+
+  it('refuses every landlord action to a tenant account', async () => {
+    const tenant = await signIn('+2348031234567');
+    const forbidden = { code: 'forbidden' };
+    await expect(api.landlordProfile(tenant)).rejects.toMatchObject(forbidden);
+    await expect(api.createListing(tenant, draft())).rejects.toMatchObject(forbidden);
+    await expect(api.myListings(tenant)).rejects.toMatchObject(forbidden);
+    await expect(api.startKyc(tenant)).rejects.toMatchObject(forbidden);
+    await expect(api.landlordMoney(tenant)).rejects.toMatchObject(forbidden);
+  });
+});
+
 describe('landlord: listing lifecycle (Blueprint 04)', () => {
   it('blocks submit until KYC, payout account and current policy are done', async () => {
-    const token = await signIn('+2348099999999', 'Ngozi Okafor');
-    await api.becomeLandlord(token);
+    const token = await signUp('+2348099999999', 'Ngozi Okafor', { intent: 'list' });
     const listing = await api.createListing(token, draft());
     expect(listing.status).toBe('draft');
 

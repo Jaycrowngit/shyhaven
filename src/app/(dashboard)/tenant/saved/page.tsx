@@ -5,7 +5,7 @@ import { ListingGrid } from '@/components/listing-card';
 import { GridSkeleton } from '@/components/skeletons';
 import { btn, EmptyState, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
-import { requireUser } from '@/lib/dal';
+import { requireTenant } from '@/lib/dal';
 
 export const metadata: Metadata = { title: 'Saved homes', robots: { index: false } };
 
@@ -21,14 +21,14 @@ export default function SavedPage() {
 }
 
 async function Saved() {
-  const { token } = await requireUser('/account/saved');
+  const { token } = await requireTenant('/tenant/saved');
   const saved = await api.savedListings(token);
   if (!saved.length) {
     return (
       <EmptyState
         title="No saved homes"
         action={
-          <Link href="/homes" className={btn.secondary}>
+          <Link href="/tenant/homes" className={btn.secondary}>
             Browse homes
           </Link>
         }
@@ -37,5 +37,5 @@ async function Saved() {
       </EmptyState>
     );
   }
-  return <ListingGrid listings={saved} />;
+  return <ListingGrid listings={saved} base="/tenant/homes" />;
 }

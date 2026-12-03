@@ -85,7 +85,6 @@ export interface SkyHavenApi {
   openDispute(token: string, bookingId: string, input: { reason: string }): Promise<Booking>;
 
   // Landlord
-  becomeLandlord(token: string): Promise<User>;
   landlordProfile(token: string): Promise<LandlordProfile>;
   startKyc(token: string): Promise<{ status: LandlordProfile['kycStatus']; verificationUrl: string | null }>;
   banks(): Promise<Bank[]>;

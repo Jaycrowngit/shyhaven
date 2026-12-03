@@ -3,21 +3,21 @@
 import { refresh, updateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, isApiError } from '@/lib/api';
-import { requireUser } from '@/lib/dal';
+import { requireTenant } from '@/lib/dal';
 import type { FormState } from '@/lib/form-state';
 import { bookingSchema, disputeSchema, fieldErrors, inspectionSchema } from '@/lib/schemas';
 
 const message = (e: unknown, fallback: string) => (isApiError(e) ? e.message : fallback);
 
 export async function setSavedAction(listingId: string, slug: string, saved: boolean) {
-  const { token } = await requireUser(`/homes/${slug}`);
+  const { token } = await requireTenant(`/tenant/homes/${slug}`);
   await api.setSaved(token, listingId, saved);
   refresh();
 }
 
 export async function requestInspectionAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const slug = String(formData.get('slug') ?? '');
-  const { token } = await requireUser(`/homes/${slug}`);
+  const { token } = await requireTenant(`/tenant/homes/${slug}`);
   const parsed = inspectionSchema.safeParse({ listingId: formData.get('listingId'), slotAt: formData.get('slotAt') });
   if (!parsed.success) return { fields: fieldErrors(parsed.error) };
   try {
@@ -31,7 +31,7 @@ export async function requestInspectionAction(_prev: FormState, formData: FormDa
 
 export async function createBookingAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const slug = String(formData.get('slug') ?? '');
-  const { token } = await requireUser(`/homes/${slug}`);
+  const { token } = await requireTenant(`/tenant/homes/${slug}`);
   const parsed = bookingSchema.safeParse({ listingId: formData.get('listingId'), moveInDate: formData.get('moveInDate') });
   if (!parsed.success) return { fields: fieldErrors(parsed.error) };
   let bookingId: string;
@@ -40,14 +40,14 @@ export async function createBookingAction(_prev: FormState, formData: FormData):
   } catch (e) {
     return { error: message(e, 'We couldn’t start your booking. Please try again.'), fields: isApiError(e) ? e.fields : undefined };
   }
-  redirect(`/bookings/${bookingId}`);
+  redirect(`/tenant/bookings/${bookingId}`);
 }
 
 /** Starts checkout. The amount comes from the booking's price snapshot on the server, never from the form. */
 export async function payAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const bookingId = String(formData.get('bookingId') ?? '');
   const idempotencyKey = String(formData.get('idempotencyKey') ?? '');
-  const { token } = await requireUser(`/bookings/${bookingId}`);
+  const { token } = await requireTenant(`/tenant/bookings/${bookingId}`);
   if (!idempotencyKey) return { error: 'Please reload the page and try again.' };
   let checkoutUrl: string;
   try {
@@ -60,7 +60,7 @@ export async function payAction(_prev: FormState, formData: FormData): Promise<F
 }
 
 export async function confirmMoveInAction(bookingId: string): Promise<FormState> {
-  const { token } = await requireUser(`/bookings/${bookingId}`);
+  const { token } = await requireTenant(`/tenant/bookings/${bookingId}`);
   try {
     await api.confirmMoveIn(token, bookingId);
   } catch (e) {
@@ -73,7 +73,7 @@ export async function confirmMoveInAction(bookingId: string): Promise<FormState>
 
 export async function openDisputeAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const bookingId = String(formData.get('bookingId') ?? '');
-  const { token } = await requireUser(`/bookings/${bookingId}`);
+  const { token } = await requireTenant(`/tenant/bookings/${bookingId}`);
   const parsed = disputeSchema.safeParse({ reason: formData.get('reason') });
   if (!parsed.success) return { fields: fieldErrors(parsed.error) };
   try {

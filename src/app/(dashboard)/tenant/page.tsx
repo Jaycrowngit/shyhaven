@@ -2,18 +2,19 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { PasswordResetNotice } from '@/components/dashboard/dashboard-shell';
 import { PanelSkeleton } from '@/components/skeletons';
-import { Alert, Badge, btn, card, EmptyState, PageHeader } from '@/components/ui';
+import { Badge, btn, card, EmptyState, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
-import { requireUser } from '@/lib/dal';
+import { requireTenant } from '@/lib/dal';
 import { BOOKING_STATUS_UI, formatDate, formatDateTime, formatMoney, INSPECTION_STATUS_UI } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'My rentals', robots: { index: false } };
 
-export default function AccountPage({ searchParams }: PageProps<'/account'>) {
+export default function TenantDashboard({ searchParams }: PageProps<'/tenant'>) {
   return (
     <>
-      <PageHeader title="My rentals" />
+      <PageHeader title="My rentals">Your bookings, payments and inspections in one place.</PageHeader>
       <Suspense>
         <PasswordResetNotice searchParams={searchParams} />
       </Suspense>
@@ -24,13 +25,8 @@ export default function AccountPage({ searchParams }: PageProps<'/account'>) {
   );
 }
 
-async function PasswordResetNotice({ searchParams }: { searchParams: PageProps<'/account'>['searchParams'] }) {
-  if ((await searchParams).password !== 'reset') return null;
-  return <Alert tone="verified">Your password has been changed, and you’ve been signed out everywhere else.</Alert>;
-}
-
 async function Overview() {
-  const { token } = await requireUser('/account');
+  const { token } = await requireTenant('/tenant');
   const [bookings, inspections] = await Promise.all([api.myBookings(token), api.myInspections(token)]);
   const upcoming = inspections.filter((i) => i.status === 'requested' || i.status === 'confirmed');
 
@@ -44,7 +40,7 @@ async function Overview() {
           <EmptyState
             title="No bookings yet"
             action={
-              <Link href="/homes" className={btn.accent}>
+              <Link href="/tenant/homes" className={btn.accent}>
                 Find a home
               </Link>
             }
@@ -64,7 +60,7 @@ async function Overview() {
                     <Badge tone={s.tone} className="self-start">
                       {s.label}
                     </Badge>
-                    <Link href={`/bookings/${b.id}`} className="truncate font-semibold after:absolute after:inset-0">
+                    <Link href={`/tenant/bookings/${b.id}`} className="truncate font-semibold after:absolute after:inset-0">
                       {b.listing.title}
                     </Link>
                     <p className="text-sm text-muted">
@@ -94,7 +90,7 @@ async function Overview() {
                   <p className="font-semibold">{formatDateTime(i.slotAt)}</p>
                   <Badge tone={INSPECTION_STATUS_UI[i.status].tone}>{INSPECTION_STATUS_UI[i.status].label}</Badge>
                 </div>
-                <Link href={`/homes/${i.listing.slug}`} className="text-sm text-primary hover:underline">
+                <Link href={`/tenant/homes/${i.listing.slug}`} className="text-sm text-primary hover:underline">
                   {i.listing.title}
                 </Link>
                 <p className="text-xs text-muted">We’ll share directions before the inspection.</p>

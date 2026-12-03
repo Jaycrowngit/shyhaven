@@ -13,7 +13,7 @@ const btnPrimary =
 
 export function SignInFlow({ next, notice }: { next: string; notice?: string }) {
   const [method, setMethod] = useState<'password' | 'code'>('password');
-  const q = `?next=${encodeURIComponent(next)}`;
+  const q = next ? `?next=${encodeURIComponent(next)}` : '';
   return (
     <>
       <AuthHeading title="Welcome back">

@@ -4,27 +4,25 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { ConfirmMoveIn, DisputeForm, ExpiryCountdown, PayForm } from '@/components/booking-actions';
-import { Alert, Badge, btn, card, CheckIcon, container, Skeleton } from '@/components/ui';
+import { Alert, Badge, btn, card, CheckIcon, Skeleton } from '@/components/ui';
 import { api, isApiError } from '@/lib/api';
-import { requireUser } from '@/lib/dal';
+import { requireTenant } from '@/lib/dal';
 import { BOOKING_STATUS_UI, formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import type { Booking } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Your booking', robots: { index: false } };
 
-export default function BookingPage({ params, searchParams }: PageProps<'/bookings/[id]'>) {
+export default function BookingPage({ params, searchParams }: PageProps<'/tenant/bookings/[id]'>) {
   return (
-    <div className={`${container} py-8`}>
-      <Suspense fallback={<Skeleton className="h-[480px] w-full" />}>
-        <BookingView params={params} searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<Skeleton className="h-[480px] w-full" />}>
+      <BookingView params={params} searchParams={searchParams} />
+    </Suspense>
   );
 }
 
-async function BookingView({ params, searchParams }: Pick<PageProps<'/bookings/[id]'>, 'params' | 'searchParams'>) {
+async function BookingView({ params, searchParams }: Pick<PageProps<'/tenant/bookings/[id]'>, 'params' | 'searchParams'>) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
-  const { token } = await requireUser(`/bookings/${id}`);
+  const { token } = await requireTenant(`/tenant/bookings/${id}`);
   let booking: Booking;
   try {
     booking = await api.getBooking(token, id);
@@ -37,7 +35,7 @@ async function BookingView({ params, searchParams }: Pick<PageProps<'/bookings/[
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/account" className="text-sm text-muted hover:text-primary">
+      <Link href="/tenant" className="text-sm text-muted hover:text-primary">
         ← My rentals
       </Link>
 
@@ -65,7 +63,7 @@ async function BookingView({ params, searchParams }: Pick<PageProps<'/bookings/[
           <p className="text-muted">
             {booking.listing.area}, {booking.listing.city} · Move in {formatDate(booking.moveInDate)}
           </p>
-          <Link href={`/homes/${booking.listing.slug}`} className="text-sm font-medium text-primary hover:underline">
+          <Link href={`/tenant/homes/${booking.listing.slug}`} className="text-sm font-medium text-primary hover:underline">
             View listing
           </Link>
         </div>
@@ -159,7 +157,7 @@ async function NextStep({ booking, total }: { booking: Booking; total: string })
       return (
         <>
           <p className="text-sm text-muted">The 30-minute payment window closed, so we released the home. If it’s still available you can start again.</p>
-          <Link href={`/homes/${booking.listing.slug}`} className={btn.secondary}>
+          <Link href={`/tenant/homes/${booking.listing.slug}`} className={btn.secondary}>
             Back to the listing
           </Link>
         </>
