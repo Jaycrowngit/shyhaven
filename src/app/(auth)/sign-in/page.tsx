@@ -24,6 +24,7 @@ async function SignIn({ searchParams }: { searchParams: PageProps<'/sign-in'>['s
   const user = await getCurrentUser();
   if (user) redirect(destinationFor(user, raw));
   const next = safeNext(raw);
-  // Pages that need an account send people here with ?next=…; tell them why.
-  return <SignInFlow next={next} notice={next ? 'Please sign in to continue.' : undefined} />;
+  // Pages that need an account send people here with ?next=…; tell them why. After deleting an account, confirm it.
+  const notice = sp.deleted ? 'Your account has been deleted. Thank you for using SkyHaven.' : next ? 'Please sign in to continue.' : undefined;
+  return <SignInFlow next={next} notice={notice} />;
 }

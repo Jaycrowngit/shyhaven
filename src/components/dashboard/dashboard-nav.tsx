@@ -10,7 +10,7 @@ export interface DashboardNavItem {
   icon: ReactNode;
   /**
    * Paths this item owns besides its own `href` (each with everything under it). Defaults to `[href]`.
-   * The longest match wins, so "New listing" beats "Overview". An unknown page highlights nothing.
+   * The longest match wins, so "New listing" beats "Dashboard". An unknown page highlights nothing.
    */
   owns?: string[];
 }
@@ -27,7 +27,7 @@ function activeHref(items: DashboardNavItem[], pathname: string): string | null 
   return best?.href ?? null;
 }
 
-function Links({ items, active, layout }: { items: DashboardNavItem[]; active: string | null; layout: 'sidebar' | 'tabs' }) {
+function Links({ items, active }: { items: DashboardNavItem[]; active: string | null }) {
   return items.map((item) => {
     const on = item.href === active;
     return (
@@ -35,37 +35,33 @@ function Links({ items, active, layout }: { items: DashboardNavItem[]; active: s
         key={item.href}
         href={item.href}
         aria-current={on ? 'page' : undefined}
-        className={
-          layout === 'sidebar'
-            ? `flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[15px] font-medium transition-colors ${
-                on ? 'bg-primary-soft text-primary' : 'text-muted hover:bg-bg hover:text-text'
-              }`
-            : `-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium whitespace-nowrap transition-colors ${
-                on ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-text'
-              }`
-        }
+        title={item.label}
+        className={`flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-[15px] transition-colors group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0 ${
+          on ? 'bg-white/10 font-semibold text-white' : 'font-medium text-white/70 hover:bg-white/5 hover:text-white'
+        }`}
       >
         <span className="shrink-0 [&>svg]:h-[18px] [&>svg]:w-[18px]">{item.icon}</span>
-        {item.label}
+        <span className="truncate group-data-[collapsed]/sidebar:sr-only">{item.label}</span>
       </Link>
     );
   });
 }
 
-function ActiveLinks(props: { items: DashboardNavItem[]; layout: 'sidebar' | 'tabs' }) {
+function ActiveLinks({ items }: { items: DashboardNavItem[] }) {
   const pathname = usePathname();
-  return <Links {...props} active={activeHref(props.items, pathname)} />;
+  return <Links items={items} active={activeHref(items, pathname)} />;
 }
 
 /**
- * The dashboard's navigation, with the current page highlighted. Reads the URL, so it renders inside <Suspense>;
- * the fallback is the same links without highlighting, so nothing shifts.
+ * The dashboard's links on navy: the sidebar on large screens, and the hamburger drawer on phones and tablets.
+ * The current page is highlighted. Reads the URL, so it renders inside <Suspense>; the fallback is the same links
+ * without highlighting, so nothing shifts.
  */
-export function DashboardNav({ items, layout, label }: { items: DashboardNavItem[]; layout: 'sidebar' | 'tabs'; label: string }) {
+export function DashboardNav({ items, label }: { items: DashboardNavItem[]; label: string }) {
   return (
-    <nav aria-label={label} className={layout === 'sidebar' ? 'flex flex-col gap-1' : 'flex gap-1 overflow-x-auto border-b border-border px-4 sm:px-6'}>
-      <Suspense fallback={<Links items={items} active={null} layout={layout} />}>
-        <ActiveLinks items={items} layout={layout} />
+    <nav aria-label={label} className="flex flex-col gap-1">
+      <Suspense fallback={<Links items={items} active={null} />}>
+        <ActiveLinks items={items} />
       </Suspense>
     </nav>
   );

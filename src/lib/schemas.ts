@@ -117,6 +117,35 @@ export const profileSchema = z.object({
   name: z.string().trim().min(2, 'Enter your full name').max(80),
 });
 
+export const emailSchema = z.object({
+  email: z.string().trim().toLowerCase().min(1, 'Enter your email address').pipe(z.email('That email address doesn’t look right')),
+});
+
+export const emailCodeSchema = z.object({ email: z.email(), code });
+
+export const changePasswordSchema = z
+  .object({
+    /** Absent for accounts that have never had a password. */
+    currentPassword: z.string().max(128).optional(),
+    newPassword: passwordSchema,
+    confirm: z.string().min(1, 'Confirm your new password'),
+  })
+  .superRefine((v, ctx) => {
+    if (v.confirm !== v.newPassword) ctx.addIssue({ code: 'custom', path: ['confirm'], message: 'The passwords don’t match' });
+    if (v.currentPassword !== undefined && !v.currentPassword) ctx.addIssue({ code: 'custom', path: ['currentPassword'], message: 'Enter your current password' });
+    if (v.currentPassword && v.currentPassword === v.newPassword) {
+      ctx.addIssue({ code: 'custom', path: ['newPassword'], message: 'Choose a password different from your current one' });
+    }
+  });
+
+export const deleteAccountSchema = z.object({
+  confirm: z.literal('DELETE', { error: 'Type DELETE in capitals to confirm' }),
+});
+
+/** Profile photos: the browser shrinks them to a JPEG first, so this only stops anything unexpected. */
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const PHOTO_MAX_BYTES = 1_500_000;
+
 const naira = (label: string, { min = 0, max = 1_000_000_000 } = {}) =>
   z.coerce
     .number({ error: `${label} must be a number` })

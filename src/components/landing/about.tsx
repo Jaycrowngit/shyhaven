@@ -1,10 +1,8 @@
 'use client';
 
-import { motion, useScroll, useTransform } from 'motion/react';
-import Image from 'next/image';
-import { useRef } from 'react';
 import { KeyIcon, LockIcon, ShieldIcon } from '../ui';
 import { Reveal, SectionHeading, Stagger, StaggerItem } from './motion';
+import { PhotoCollage } from './photo-collage';
 
 const VALUES = [
   {
@@ -24,45 +22,31 @@ const VALUES = [
   },
 ];
 
-export function About() {
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] });
-  const yA = useTransform(scrollYProgress, [0, 1], [60, -60]);
-  const yB = useTransform(scrollYProgress, [0, 1], [-30, 50]);
-  const yC = useTransform(scrollYProgress, [0, 1], [90, -30]);
+const ABOUT_PHOTOS: Parameters<typeof PhotoCollage>[0]['photos'] = [
+  { src: '/images/sample/living-room-01.jpg', alt: 'Bright living room with a large window' },
+  { src: '/images/sample/kitchen-02.jpg', alt: 'White and wood kitchen' },
+  { src: '/images/sample/bedroom-02.jpg', alt: 'Bright bedroom with a balcony' },
+];
 
+/** The navy card on the photo collages. */
+export function ChecksStat() {
+  return (
+    <div className="rounded-2xl bg-navy px-5 py-4 text-white shadow-2xl">
+      <p className="font-display text-3xl font-extrabold">100%</p>
+      <p className="text-sm text-white/75">of listings checked by a person</p>
+    </div>
+  );
+}
+
+export function About() {
   return (
     <section id="about" className="scroll-mt-20 bg-white py-[clamp(56px,7vw,96px)]">
       <div className="shell grid items-center gap-16 lg:grid-cols-2">
-        <div ref={ref} className="relative order-2 h-[400px] sm:h-[460px] lg:order-1">
-          <motion.div style={{ y: yA }} className="absolute top-0 left-0 h-[62%] w-[62%] overflow-hidden rounded-[999px_999px_20px_20px] shadow-xl">
-            <Image
-              src="/images/sample/living-room-01.jpg"
-              alt="Bright living room with a large window"
-              fill
-              sizes="(min-width: 1024px) 340px, 60vw"
-              className="object-cover"
-            />
-          </motion.div>
-          <motion.div style={{ y: yB }} className="absolute top-[8%] right-0 h-[44%] w-[42%] overflow-hidden rounded-[20px] shadow-xl">
-            <Image src="/images/sample/kitchen-02.jpg" alt="White and wood kitchen" fill sizes="(min-width: 1024px) 240px, 40vw" className="object-cover" />
-          </motion.div>
-          <motion.div style={{ y: yC }} className="absolute right-[6%] bottom-0 h-[46%] w-[54%] overflow-hidden rounded-[20px] shadow-xl">
-            <Image
-              src="/images/sample/bedroom-02.jpg"
-              alt="Bright bedroom with a balcony"
-              fill
-              sizes="(min-width: 1024px) 300px, 54vw"
-              className="object-cover"
-            />
-          </motion.div>
+        <PhotoCollage photos={ABOUT_PHOTOS} className="order-2 h-[400px] sm:h-[460px] lg:order-1">
           <Reveal delay={0.3} className="absolute bottom-[10%] left-[2%] z-10">
-            <div className="rounded-2xl bg-navy px-5 py-4 text-white shadow-2xl">
-              <p className="font-display text-3xl font-extrabold">100%</p>
-              <p className="text-sm text-white/75">of listings checked by a person</p>
-            </div>
+            <ChecksStat />
           </Reveal>
-        </div>
+        </PhotoCollage>
 
         <div className="order-1 flex flex-col gap-8 lg:order-2">
           <SectionHeading eyebrow="About us" title="Renting should feel safe. For too many people, it doesn’t.">

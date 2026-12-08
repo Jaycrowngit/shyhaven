@@ -51,6 +51,20 @@ export function VerifiedBadge({ className = '' }: { className?: string }) {
   );
 }
 
+/** On homes another tenant has taken. Nothing for available homes. */
+export function TakenBadge({ availability, className = '' }: { availability: 'available' | 'reserved' | 'rented'; className?: string }) {
+  if (availability === 'available') return null;
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide uppercase shadow-sm ${
+        availability === 'rented' ? 'bg-danger text-white' : 'bg-accent text-navy'
+      } ${className}`}
+    >
+      {availability === 'rented' ? 'Rented' : 'Reserved'}
+    </span>
+  );
+}
+
 /** Required on every listing built from stock photos (skyhaven-photos/README). */
 export function SampleBadge({ className = '' }: { className?: string }) {
   return (
@@ -160,6 +174,10 @@ export const CalendarIcon = ({ className }: IconProps) =>
   svg(className, <><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>);
 export const ArrowRightIcon = ({ className }: IconProps) => svg(className, <path d="M5 12h14M12 5l7 7-7 7" />);
 export const MenuIcon = ({ className }: IconProps) => svg(className, <path d="M4 6h16M4 12h16M4 18h16" />);
+export const PhoneIcon = ({ className }: IconProps) =>
+  svg(className, <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />);
+export const CloseIcon = ({ className }: IconProps) => svg(className, <path d="M18 6 6 18M6 6l12 12" />);
+export const ChevronDownIcon = ({ className }: IconProps) => svg(className, <path d="m6 9 6 6 6-6" />);
 export const GridIcon = ({ className }: IconProps) =>
   svg(className, <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>);
 export const PlusIcon = ({ className }: IconProps) => svg(className, <path d="M12 5v14M5 12h14" />);
@@ -168,3 +186,13 @@ export const SettingsIcon = ({ className }: IconProps) =>
   svg(className, <><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></>);
 export const LogOutIcon = ({ className }: IconProps) =>
   svg(className, <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5M21 12H9" /></>);
+export const UserIcon = ({ className }: IconProps) =>
+  svg(className, <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>);
+export const HomeIcon = ({ className }: IconProps) =>
+  svg(className, <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9v11a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9" /></>);
+export const WalletIcon = ({ className }: IconProps) =>
+  svg(className, <><rect x="2" y="6" width="20" height="14" rx="2" /><path d="M2 10h20M16 15h2" /></>);
+export const HelpIcon = ({ className }: IconProps) =>
+  svg(className, <><circle cx="12" cy="12" r="10" /><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01" /></>);
+export const CameraIcon = ({ className }: IconProps) =>
+  svg(className, <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>);

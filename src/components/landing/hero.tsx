@@ -1,30 +1,31 @@
 'use client';
 
-import { motion, useScroll, useTransform } from 'motion/react';
 import Form from 'next/form';
-import Image from 'next/image';
-import { useRef, type CSSProperties, type ReactNode } from 'react';
-import { CheckIcon, LockIcon, ShieldIcon } from '../ui';
+import type { CSSProperties } from 'react';
+import { CheckIcon } from '../ui';
+import { ChecksStat } from './about';
+import { PhotoCollage } from './photo-collage';
+
+const HERO_PHOTOS: Parameters<typeof PhotoCollage>[0]['photos'] = [
+  { src: '/images/sample/flats-lagos-01.jpg', alt: 'Block of flats with terracotta balconies under a blue sky' },
+  { src: '/images/sample/kitchen-01.jpg', alt: 'Modern kitchen with an island' },
+  { src: '/images/sample/living-room-01.jpg', alt: 'Bright living room with a large window' },
+];
 
 /** Delay for a CSS entrance animation (see `.anim-*` in globals.css). */
 const d = (seconds: number) => ({ '--d': `${seconds}s` }) as CSSProperties;
 
 /**
  * Entrance animations are CSS, so the hero paints fully before JavaScript loads.
- * Motion only drives the scroll parallax, which is an enhancement.
+ * Motion only drives the photos' scroll parallax (PhotoCollage), which is an enhancement.
  */
 export function Hero() {
-  const ref = useRef<HTMLElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
-  const photoY = useTransform(scrollYProgress, [0, 1], [0, 90]);
-  const sunY = useTransform(scrollYProgress, [0, 1], [0, -60]);
-
   return (
-    <section ref={ref} className="relative isolate overflow-hidden bg-white">
+    <section className="relative isolate overflow-hidden bg-white">
       <SkyBackdrop />
       <div className="shell grid items-center gap-12 pt-10 pb-16 lg:grid-cols-[1.15fr_0.85fr] lg:gap-[6vw] lg:pt-14 lg:pb-20">
         <div className="max-w-[640px] 2xl:max-w-[780px]">
-          <p className="anim-rise mb-6 inline-flex items-center rounded-full border border-border bg-white/80 px-4 py-1.5 text-sm font-semibold text-muted backdrop-blur">
+          <p className="anim-rise mb-6 text-sm font-semibold text-muted">
             Built for Nigeria · Verified homes · Protected rent
           </p>
 
@@ -86,90 +87,16 @@ export function Hero() {
           </ul>
         </div>
 
-        <div className="relative mx-auto w-[min(100%,380px)] lg:mr-4 lg:ml-auto xl:w-[420px] 2xl:w-[500px]">
-          {/* The sun rising behind the arch: the brand's move-in moment */}
-          <motion.div style={{ y: sunY }} className="absolute -right-[18%] -bottom-[6%] -z-10 w-[58%]">
-            <div
-              className="anim-sun aspect-square rounded-full bg-accent"
-              style={{
-                ...d(0.4),
-                boxShadow:
-                  '0 0 0 clamp(10px,1.5vw,16px) #fff, 0 0 0 clamp(12px,1.8vw,19px) rgba(232,150,43,.5), 0 0 0 clamp(24px,3.6vw,40px) #fff, 0 0 0 clamp(26px,3.9vw,43px) rgba(232,150,43,.25)',
-              }}
-            />
-          </motion.div>
-
-          <motion.div style={{ y: photoY }}>
-            <div className="anim-arch relative aspect-[4/5] overflow-hidden rounded-[999px_999px_22px_22px] shadow-[0_30px_60px_-20px_rgba(14,42,71,0.45)]" style={d(0.1)}>
-              <div className="anim-settle absolute inset-0" style={d(0.1)}>
-                <Image
-                  src="/images/sample/flats-lagos-01.jpg"
-                  alt="Block of flats with terracotta balconies under a blue sky"
-                  fill
-                  priority
-                  sizes="(min-width: 1536px) 500px, (min-width: 1024px) 420px, 90vw"
-                  className="object-cover object-[60%_70%]"
-                />
-              </div>
+        {/* The same photo arrangement as the About section, with a street view of a home in the arch. */}
+        <div className="anim-rise mx-auto w-full max-w-[480px] lg:mr-0" style={d(0.2)}>
+          <PhotoCollage photos={HERO_PHOTOS} hero className="h-[380px] sm:h-[460px] xl:h-[520px]">
+            <div className="anim-pop absolute bottom-[10%] left-[2%] z-10" style={d(0.9)}>
+              <ChecksStat />
             </div>
-          </motion.div>
-
-          <FloatingCard className="top-[14%] -left-[6%] sm:-left-[18%]" delay={0.9} bob={0}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-verified/10 text-verified">
-              <ShieldIcon className="h-5 w-5" />
-            </span>
-            <span>
-              <strong className="block text-sm text-navy">Ownership verified</strong>
-              <span className="text-xs text-muted">Checked by our team</span>
-            </span>
-          </FloatingCard>
-
-          <FloatingCard className="bottom-[16%] -left-[4%] sm:-left-[14%]" delay={1.05} bob={1.2}>
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-soft text-primary">
-              <LockIcon className="h-5 w-5" />
-            </span>
-            <span>
-              <strong className="block text-sm text-navy">Rent held safely</strong>
-              <span className="text-xs text-muted">Released after you move in</span>
-            </span>
-          </FloatingCard>
-
-          <FloatingCard className="-top-[3%] right-[2%]" delay={1.2} bob={2.2} compact>
-            <DrawnMark />
-          </FloatingCard>
+          </PhotoCollage>
         </div>
       </div>
     </section>
-  );
-}
-
-function FloatingCard({ children, className, delay, bob, compact = false }: { children: ReactNode; className: string; delay: number; bob: number; compact?: boolean }) {
-  return (
-    <div className={`anim-pop absolute z-10 ${className}`} style={d(delay)}>
-      <div
-        className={`anim-bob flex items-center gap-3 rounded-2xl border border-white/80 bg-white/95 shadow-[0_18px_40px_-16px_rgba(14,42,71,0.4)] backdrop-blur ${compact ? 'p-3' : 'py-3 pr-5 pl-3'}`}
-        style={d(bob)}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/** The SkyHaven symbol drawing itself: sky line, roof, walls, then the sun rising in the doorway. */
-function DrawnMark() {
-  return (
-    <svg viewBox="0 0 100 100" className="h-11 w-11" aria-hidden>
-      <path d="M30 21.5 50 4.5 70 21.5" pathLength={1} className="anim-draw" style={d(1.4)} fill="none" stroke="#8DB4FA" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M9 52 50 17 91 52" pathLength={1} className="anim-draw" style={d(1.6)} fill="none" stroke="#1D5FD6" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M24 61V90M76 61V90" pathLength={1} className="anim-draw" style={d(1.8)} stroke="#1D5FD6" strokeWidth="11" />
-      <clipPath id="hero-door">
-        <rect x="30" y="60" width="40" height="30" />
-      </clipPath>
-      <g clipPath="url(#hero-door)">
-        <path d="M32 90a18 18 0 0 1 36 0z" className="anim-sun" style={d(2)} fill="#E8962B" />
-      </g>
-    </svg>
   );
 }
 

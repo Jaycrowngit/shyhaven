@@ -6,6 +6,7 @@ import { api, isApiError } from '@/lib/api';
 import { requireLandlord } from '@/lib/dal';
 import type { FormState } from '@/lib/form-state';
 import { fieldErrors, listingDraftSchema, payoutAccountSchema } from '@/lib/schemas';
+import type { InspectionDecision } from '@/lib/types';
 
 const message = (e: unknown, fallback: string) => (isApiError(e) ? e.message : fallback);
 
@@ -80,6 +81,25 @@ export async function submitListingAction(listingId: string): Promise<FormState>
   }
   refresh();
   return { success: 'Submitted. Our team reviews listings within 24 hours.' };
+}
+
+const DECISION_DONE: Record<InspectionDecision, string> = {
+  confirm: 'Visit confirmed. We’ve let the tenant know.',
+  decline: 'Done. We’ve let the tenant know so they can pick another time.',
+  done: 'Marked as visited.',
+  no_show: 'Marked as missed.',
+};
+
+/** Confirm or decline an inspection request, or mark a past visit. The API checks ownership and timing. */
+export async function respondToInspectionAction(inspectionId: string, decision: InspectionDecision): Promise<FormState> {
+  const { token } = await requireLandlord('/landlord/inspections');
+  try {
+    await api.respondToInspection(token, inspectionId, decision);
+  } catch (e) {
+    return { error: message(e, 'We couldn’t update this inspection. Please try again.') };
+  }
+  refresh();
+  return { success: DECISION_DONE[decision] };
 }
 
 export async function setListingPausedAction(listingId: string, paused: boolean): Promise<FormState> {

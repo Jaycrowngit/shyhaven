@@ -46,7 +46,19 @@ export interface ListingSummary {
   verifiedAt: string | null;
   /** Demo data built from stock photos. Never present these as real homes. */
   isSample: boolean;
+  /** Whether a tenant can still take it. Reserved and rented homes are off search, but saved homes and links still show them. */
+  availability: Availability;
 }
+
+/**
+ * - `reserved`: another tenant has paid and SkyHaven holds the money until they move in. If it falls through, the
+ *   home comes back on the market, so it isn't called rented yet.
+ * - `rented`: the tenant moved in and the landlord was paid.
+ */
+export type Availability = 'available' | 'reserved' | 'rented';
+
+export const availabilityOf = (status: string | null | undefined): Availability =>
+  status === 'reserved' ? 'reserved' : status === 'rented' ? 'rented' : 'available';
 
 /** Public listing page. Never includes the street address or landlord contact details. */
 export interface ListingDetail extends ListingSummary {
@@ -69,6 +81,11 @@ export interface User {
   phone: string | null;
   email: string | null;
   roles: Role[];
+  /** Profile photo, or null until one is uploaded. */
+  photoUrl?: string | null;
+  /** False for accounts that only ever signed in with codes: they can set a password without a current one. */
+  hasPassword?: boolean;
+  createdAt?: string;
 }
 
 export interface AuthTokens {
@@ -212,4 +229,29 @@ export interface LandlordMoney {
     status: BookingStatus;
     landlordPayout: MinorUnits;
   }[];
+}
+
+/** An inspection request on one of the landlord's listings. Only the tenant's first name is shared before payment. */
+export interface LandlordInspection extends Inspection {
+  tenantFirstName: string;
+}
+
+/**
+ * How a landlord answers an inspection: confirm or decline a request (declining a confirmed visit cancels it),
+ * and after the visit, mark whether the tenant came.
+ */
+export type InspectionDecision = 'confirm' | 'decline' | 'done' | 'no_show';
+
+/** One payout batch sent to the landlord's bank (Blueprint section 06, daily batches). */
+export interface Payout {
+  id: string;
+  amount: MinorUnits;
+  currency: Currency;
+  status: 'processing' | 'paid' | 'failed';
+  createdAt: string;
+  paidAt: string | null;
+  bankName: string;
+  accountLast4: string;
+  /** The rentals this payout covers. */
+  items: { bookingId: string; listingTitle: string; tenantFirstName: string; amount: MinorUnits }[];
 }

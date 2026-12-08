@@ -4,11 +4,14 @@ import type {
   Bank,
   Booking,
   Inspection,
+  InspectionDecision,
+  LandlordInspection,
   LandlordMoney,
   LandlordProfile,
   ListingDetail,
   ListingSummary,
   OwnListing,
+  Payout,
   PayoutAccount,
   PolicyVersion,
   SearchParams,
@@ -63,6 +66,17 @@ export interface SkyHavenApi {
   me(token: string): Promise<User>;
   updateProfile(token: string, input: { name: string }): Promise<User>;
 
+  // Profile page. A new email is proven with a code from requestOtp, then POST /me/email.
+  setEmail(token: string, input: { email: string; code: string }): Promise<User>;
+  /** POST /me/photo/upload-url: a signed URL to PUT the image to, then setPhoto with the key. */
+  photoUploadUrl(token: string, contentType: string): Promise<{ key: string; uploadUrl: string }>;
+  setPhoto(token: string, key: string): Promise<User>;
+  removePhoto(token: string): Promise<User>;
+  /** POST /me/password. Signs out every other device. */
+  changePassword(token: string, input: { currentPassword?: string; newPassword: string }): Promise<void>;
+  /** DELETE /me. Refused while money is held for one of the account's bookings. */
+  deleteAccount(token: string): Promise<void>;
+
   // Public: GET /search/listings, GET /listings/:slug, GET /listings/:id/inspection-slots
   searchListings(params: SearchParams): Promise<SearchResult>;
   getListing(slug: string): Promise<ListingDetail | null>;
@@ -99,4 +113,13 @@ export interface SkyHavenApi {
   submitListing(token: string, listingId: string): Promise<OwnListing>;
   setListingPaused(token: string, listingId: string, paused: boolean): Promise<OwnListing>;
   landlordMoney(token: string): Promise<LandlordMoney>;
+
+  // Landlord inspections and payouts. Planned API routes: the web app is built against these before the NestJS
+  // modules exist, so pages treat a 404 from them as "not live yet" (see `ifLive`).
+  /** GET /landlord/inspections: requests and visits on the landlord's listings, soonest first. */
+  landlordInspections(token: string): Promise<LandlordInspection[]>;
+  /** POST /landlord/inspections/:id/{confirm|decline|done|no-show}. */
+  respondToInspection(token: string, inspectionId: string, decision: InspectionDecision): Promise<LandlordInspection>;
+  /** GET /landlord/payouts: payout batches sent to the landlord's bank, newest first. */
+  landlordPayouts(token: string): Promise<Payout[]>;
 }

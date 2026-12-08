@@ -1,7 +1,19 @@
 import type { NextConfig } from "next";
 
+/**
+ * Listing photos come from the API's public storage (Cloudflare R2). Only that address is allowed, so this server
+ * never resizes images from anywhere else. PHOTO_CDN_URL is the API's CDN_URL, e.g. https://pub-xxxx.r2.dev
+ */
+const photoHost = process.env.PHOTO_CDN_URL ? new URL(process.env.PHOTO_CDN_URL) : null;
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  images: {
+    remotePatterns: photoHost ? [{ protocol: photoHost.protocol.replace(':', '') as 'https' | 'http', hostname: photoHost.hostname, pathname: '/**', search: '' }] : [],
+  },
+  experimental: {
+    // Profile photos are shrunk in the browser first (well under 1 MB); this leaves room for large phone photos that can't be.
+    serverActions: { bodySizeLimit: '2mb' },
+  },
   cacheComponents: true,
   partialPrefetching: true,
   // Signed-in pages moved into the tenant and landlord dashboards. Old links (emails, bookmarks, payment returns)

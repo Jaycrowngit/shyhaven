@@ -86,7 +86,7 @@ describe('sign-up rules', () => {
 
 describe('search params from the URL', () => {
   it('keeps valid filters and drops junk', () => {
-    expect(parseSearchParams({ q: ' Yaba ', type: 'castle', minBeds: '-2', maxRent: '3000000', sort: 'price_asc', cursor: 'abc' })).toEqual({
+    expect(parseSearchParams({ q: ' Yaba ', type: 'castle', minBeds: '-2', maxRent: '3000000', sort: 'price_asc', cursor: 'a"b<c' })).toEqual({
       q: 'Yaba',
       city: undefined,
       type: undefined,
@@ -95,5 +95,10 @@ describe('search params from the URL', () => {
       sort: 'price_asc',
       cursor: undefined,
     });
+  });
+
+  it('keeps the API’s opaque page cursors and the sample homes’ numeric ones', () => {
+    expect(parseSearchParams({ cursor: 'eyJ2IjoxMjAwMDAwMDAsImlkIjoiYWJjIn0' }).cursor).toBe('eyJ2IjoxMjAwMDAwMDAsImlkIjoiYWJjIn0');
+    expect(parseSearchParams({ cursor: '12' }).cursor).toBe('12');
   });
 });

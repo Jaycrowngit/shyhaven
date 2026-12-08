@@ -7,6 +7,7 @@ import type {
   Booking,
   Inspection,
   KycStatus,
+  LandlordInspection,
   LandlordMoney,
   ListingDetail,
   ListingFees,
@@ -18,10 +19,11 @@ import type {
   SearchParams,
   StatusChange,
   User,
-  VerificationCheck,
 } from '../../types';
+import { availabilityOf } from '../../types';
 import type { SkyHavenApi } from '../contract';
 import { ApiError } from '../errors';
+import { VERIFICATION_CHECKS } from '../from-api';
 import { photoUrl, POLICIES, SAMPLE_PHOTOS, SEED_LISTINGS, SEED_USERS, seedFees, seedPhotos } from './seed';
 
 /**
@@ -70,6 +72,7 @@ interface UserRow {
   /** `scrypt$N$salt$hash`. Null for accounts that only sign in with a code. */
   passwordHash: string | null;
   termsAcceptedAt: number | null;
+  photoKey?: string | null;
 }
 
 interface PendingSignup {
@@ -376,7 +379,16 @@ function issueTokens(d: Db, userId: string) {
   return { accessToken, refreshToken, expiresIn: 30 * 24 * 3600 };
 }
 
-const toUser = (u: UserRow): User => ({ id: u.id, name: u.name, phone: u.phone, email: u.email, roles: [...u.roles] });
+const toUser = (u: UserRow): User => ({
+  id: u.id,
+  name: u.name,
+  phone: u.phone,
+  email: u.email,
+  roles: [...u.roles],
+  photoUrl: u.photoKey ? `/${u.photoKey}` : null,
+  hasPassword: !!u.passwordHash,
+  createdAt: new Date(u.createdAt).toISOString(),
+});
 
 /** Signs the user out everywhere (after a password reset). */
 function revokeSessions(d: Db, userId: string) {
@@ -458,13 +470,6 @@ function findByIdentifier(d: Db, identifier: string) {
 }
 
 // ---------- Mappers ----------
-const CHECKS: VerificationCheck[] = [
-  { key: 'ownership', label: 'Ownership documents match the landlord’s ID' },
-  { key: 'photos', label: 'Photos are real and current' },
-  { key: 'location', label: 'Location matches the address' },
-  { key: 'price', label: 'Price is in line with the area' },
-  { key: 'fees', label: 'All fees are shown up front' },
-];
 
 function photo(key: string) {
   const name = key.replace(/^sample\//, '');
@@ -487,6 +492,7 @@ function toSummary(l: ListingRow): ListingSummary {
     coverPhoto: photo(l.photoKeys[0]),
     verifiedAt: l.verifiedAt,
     isSample: l.isSample,
+    availability: availabilityOf(l.status),
   };
 }
 
@@ -500,7 +506,7 @@ function toDetail(d: Db, l: ListingRow): ListingDetail {
     amenities: l.amenities,
     furnished: l.furnished,
     availableFrom: l.availableFrom,
-    checks: l.verifiedAt ? CHECKS : [],
+    checks: l.verifiedAt ? VERIFICATION_CHECKS : [],
     landlordFirstName: landlord?.name?.split(' ')[0] ?? 'Landlord',
     landlordVerified: landlord?.kyc === 'verified',
     available: l.status === 'published',
@@ -540,6 +546,17 @@ function toBooking(d: Db, b: BookingRow): Booking {
     address: paid ? l.address : null,
     landlordContact: paid ? { name: landlord.name ?? 'Landlord', phone: landlord.phone ?? '' } : null,
     dispute: b.dispute,
+  };
+}
+
+/** An inspection as its landlord sees it: only the tenant's first name. */
+function toLandlordInspection(d: Db, i: Db['inspections'] extends Map<string, infer R> ? R : never): LandlordInspection {
+  return {
+    id: i.id,
+    listing: toSummary(d.listings.get(i.listingId)!),
+    slotAt: i.slotAt,
+    status: i.status,
+    tenantFirstName: d.users.get(i.tenantId)?.name?.split(' ')[0] ?? 'Tenant',
   };
 }
 
@@ -795,6 +812,61 @@ const mockImpl: MockApi = {
     return toUser(user);
   },
 
+  async setEmail(token, { email, code }) {
+    const d = db();
+    const user = userFor(d, token);
+    const otp = d.otps.get(email);
+    if (!otp) throw new ApiError('validation', 'That code has expired. Ask for a new one.', 400, { code: 'Expired' });
+    checkCode(otp, code);
+    d.otps.delete(email);
+    const taken = findByIdentifier(d, email);
+    if (taken && taken.id !== user.id) throw new ApiError('conflict', 'This email belongs to another account', 409);
+    user.email = email;
+    return toUser(user);
+  },
+
+  async photoUploadUrl(token, contentType) {
+    const user = userFor(db(), token);
+    return { key: `avatars/${user.id}/${id('ph')}.${contentType.split('/')[1]}`, uploadUrl: 'mock://upload' };
+  },
+
+  async setPhoto(token, key) {
+    const user = userFor(db(), token);
+    if (!key.startsWith(`avatars/${user.id}/`)) throw new ApiError('validation', 'Use the key from your photo upload URL', 400);
+    user.photoKey = key;
+    return toUser(user);
+  },
+
+  async removePhoto(token) {
+    const user = userFor(db(), token);
+    user.photoKey = null;
+    return toUser(user);
+  },
+
+  async changePassword(token, { currentPassword, newPassword }) {
+    const d = db();
+    const user = userFor(d, token);
+    if (user.passwordHash && !(await verifyPassword(currentPassword ?? '', user.passwordHash))) {
+      throw new ApiError('validation', 'Your current password isn’t right', 400, { currentPassword: 'Your current password isn’t right' });
+    }
+    assertPasswordAllowed(newPassword);
+    user.passwordHash = await hashPassword(newPassword);
+    // Every other device is signed out; this token keeps working.
+    for (const [t, uid] of d.accessTokens) if (uid === user.id && t !== token) d.accessTokens.delete(t);
+    for (const [t, uid] of d.refreshTokens) if (uid === user.id) d.refreshTokens.delete(t);
+  },
+
+  async deleteAccount(token) {
+    const d = db();
+    const user = userFor(d, token);
+    const held = [...d.bookings.values()].some(
+      (b) => (b.tenantId === user.id || d.listings.get(b.listingId)?.landlordId === user.id) && (b.status === 'paid_held' || b.status === 'disputed'),
+    );
+    if (held) throw new ApiError('conflict', 'Finish or resolve your active bookings before deleting the account', 409);
+    revokeSessions(d, user.id);
+    d.users.delete(user.id);
+  },
+
   async searchListings(params: SearchParams) {
     const d = db();
     const q = params.q?.trim().toLowerCase();
@@ -855,7 +927,7 @@ const mockImpl: MockApi = {
     return [...d.saved]
       .filter((k) => k.startsWith(`${user.id}:`))
       .map((k) => d.listings.get(k.split(':')[1]))
-      .filter((l): l is ListingRow => !!l && l.status === 'published')
+      .filter((l): l is ListingRow => !!l && ['published', 'reserved', 'rented'].includes(l.status))
       .map(toSummary);
   },
 
@@ -1175,9 +1247,73 @@ const mockImpl: MockApi = {
         })),
     } satisfies LandlordMoney;
   },
+
+  async landlordInspections(token) {
+    const d = db();
+    const user = userFor(d, token);
+    requireRole(user, 'landlord');
+    return [...d.inspections.values()]
+      .filter((i) => d.listings.get(i.listingId)?.landlordId === user.id)
+      .sort((a, b) => a.slotAt.localeCompare(b.slotAt))
+      .map((i) => toLandlordInspection(d, i));
+  },
+
+  async respondToInspection(token, inspectionId, decision) {
+    const d = db();
+    const user = userFor(d, token);
+    requireRole(user, 'landlord');
+    const i = d.inspections.get(inspectionId);
+    if (!i || d.listings.get(i.listingId)?.landlordId !== user.id) throw new ApiError('not_found', 'Inspection not found.', 404);
+    const happened = Date.parse(i.slotAt) <= now();
+    const conflict = (message: string) => new ApiError('conflict', message, 409);
+    switch (decision) {
+      case 'confirm':
+        if (i.status !== 'requested') throw conflict('This request has already been answered.');
+        if (happened) throw conflict('This time has already passed.');
+        i.status = 'confirmed';
+        break;
+      case 'decline':
+        if (i.status !== 'requested' && i.status !== 'confirmed') throw conflict('This visit can no longer be cancelled.');
+        if (happened) throw conflict('This time has already passed.');
+        i.status = 'cancelled';
+        break;
+      case 'done':
+      case 'no_show':
+        if (i.status !== 'confirmed') throw conflict('Only confirmed visits can be marked.');
+        if (!happened) throw conflict('You can mark this after the visit.');
+        i.status = decision;
+        break;
+    }
+    return toLandlordInspection(d, i);
+  },
+
+  async landlordPayouts(token) {
+    const d = db();
+    requireRole(userFor(d, token), 'landlord');
+    // The sandbox releases rent to landlord_payable but never runs payout batches, so there is no history to show.
+    return [];
+  },
 };
 
 export const mockApi: MockApi = asNetworkCalls(mockImpl);
+
+/**
+ * What the tenant demo (`../sample-activity`) needs from a sample home: its card, the price a tenant would pay, and
+ * the details shown once "paid". Null for anything that isn't a sample home.
+ */
+export function sampleHome(listingId: string) {
+  const d = db();
+  const l = d.listings.get(listingId);
+  if (!l?.isSample) return null;
+  return {
+    summary: toSummary(l),
+    available: l.status === 'published',
+    availableFrom: l.availableFrom,
+    address: l.address,
+    landlordName: d.users.get(l.landlordId)?.name ?? 'Landlord',
+    price: priceBreakdown({ rent: l.rent, commissionBps: COMMISSION_BPS, tenantFeeBps: TENANT_FEE_BPS, cautionDeposit: l.fees.cautionDeposit }),
+  };
+}
 
 // ---------- Sandbox-only controls (no equivalent in the real API) ----------
 export const sandbox = {

@@ -11,7 +11,12 @@ const message = (e: unknown, fallback: string) => (isApiError(e) ? e.message : f
 
 export async function setSavedAction(listingId: string, slug: string, saved: boolean) {
   const { token } = await requireTenant(`/tenant/homes/${slug}`);
-  await api.setSaved(token, listingId, saved);
+  try {
+    await api.setSaved(token, listingId, saved);
+  } catch (e) {
+    // Keep the page rather than showing the error screen; the heart simply stays as it was.
+    console.error('Saving a home failed', listingId, isApiError(e) ? `${e.status} ${e.message}` : e);
+  }
   refresh();
 }
 

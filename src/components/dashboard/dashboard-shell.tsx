@@ -1,27 +1,75 @@
+import Form from 'next/form';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
 import { signOutAction } from '@/app/actions/auth';
 import { getCurrentUser } from '@/lib/dal';
+import { formatPhoneForDisplay } from '@/lib/format';
 import { PORTAL_HOME, PORTAL_LABEL, type Portal } from '@/lib/portal';
-import { Logo } from '../logo';
-import { Alert, GridIcon, HeartIcon, LogOutIcon, PlusIcon, SearchIcon, SettingsIcon, Skeleton } from '../ui';
+import { Logo, LogoMark } from '../logo';
+import { Avatar } from '../avatar';
+import { SUPPORT_EMAIL, SUPPORT_PHONE } from '@/lib/config';
+import {
+  Alert,
+  btn,
+  CalendarIcon,
+  GridIcon,
+  HeartIcon,
+  HelpIcon,
+  HomeIcon,
+  KeyIcon,
+  LockIcon,
+  LogOutIcon,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+  ShieldIcon,
+  Skeleton,
+  UserIcon,
+  WalletIcon,
+} from '../ui';
 import { DashboardNav, type DashboardNavItem } from './dashboard-nav';
+import { MobileMenu } from './mobile-menu';
+import { ProfileMenu, type ProfileMenuItem } from './profile-menu';
+import { SIDEBAR_ID, SIDEBAR_RESTORE_SCRIPT } from './sidebar-state';
+import { SidebarToggle } from './sidebar-toggle';
 
 const NAV: Record<Portal, DashboardNavItem[]> = {
   tenant: [
-    { href: '/tenant', label: 'My rentals', icon: <GridIcon />, owns: ['/tenant/bookings'] },
-    { href: '/tenant/saved', label: 'Saved homes', icon: <HeartIcon /> },
+    { href: '/tenant', label: 'Dashboard', icon: <GridIcon /> },
     { href: '/tenant/homes', label: 'Find a home', icon: <SearchIcon /> },
+    { href: '/tenant/inspections', label: 'Inspections', icon: <CalendarIcon /> },
+    { href: '/tenant/bookings', label: 'My rentals', icon: <KeyIcon /> },
+    { href: '/tenant/saved', label: 'Saved homes', icon: <HeartIcon /> },
+    { href: '/tenant/profile', label: 'Profile', icon: <UserIcon /> },
   ],
   landlord: [
-    { href: '/landlord', label: 'Overview', icon: <GridIcon />, owns: ['/landlord/listings'] },
-    { href: '/landlord/listings/new', label: 'New listing', icon: <PlusIcon /> },
+    { href: '/landlord', label: 'Dashboard', icon: <GridIcon /> },
+    { href: '/landlord/listings', label: 'Listings', icon: <HomeIcon /> },
+    { href: '/landlord/inspections', label: 'Inspections', icon: <CalendarIcon /> },
+    { href: '/landlord/payouts', label: 'Rent and payouts', icon: <WalletIcon /> },
     { href: '/landlord/onboarding', label: 'Account setup', icon: <SettingsIcon /> },
+    { href: '/landlord/profile', label: 'Profile', icon: <UserIcon /> },
   ],
 };
 
+/** The account menu's links, besides "View profile" and "Sign out". */
+function profileMenuItems(portal: Portal): ProfileMenuItem[] {
+  const profile = `${PORTAL_HOME[portal]}/profile`;
+  const help = SUPPORT_EMAIL ? `mailto:${SUPPORT_EMAIL}` : SUPPORT_PHONE ? `tel:${SUPPORT_PHONE.replace(/\s+/g, '')}` : null;
+  return [
+    { href: `${profile}#settings`, label: 'Account settings', icon: <SettingsIcon /> },
+    { href: `${profile}#security`, label: 'Password and security', icon: <LockIcon /> },
+    portal === 'tenant'
+      ? { href: '/tenant/saved', label: 'Saved homes', icon: <HeartIcon /> }
+      : { href: '/landlord/onboarding', label: 'Verification and bank', icon: <ShieldIcon /> },
+    ...(help ? [{ href: help, label: 'Help and support', icon: <HelpIcon /> }] : []),
+  ];
+}
+
 /**
- * The signed-in app, separate from the marketing site: sidebar on large screens, top bar and tabs on phones.
+ * The signed-in app, separate from the marketing site. A top bar on every screen: home search (tenants) or
+ * "New listing" (landlords) and the account menu behind the profile photo. Large screens add the navy sidebar;
+ * phones and tablets get a hamburger opening the same links and sign-out in a drawer.
  * Nothing here links out to the marketing pages; tenants search and book homes at /tenant/homes.
  * It only lays things out. Access is checked by each page and action (`requireTenant` / `requireLandlord` in
  * lib/dal.ts), because layouts don't re-run on every navigation.
@@ -30,30 +78,68 @@ export function DashboardShell({ portal, children }: { portal: Portal; children:
   const label = `${PORTAL_LABEL[portal]} dashboard`;
   return (
     <div className="flex min-h-dvh flex-1 bg-bg">
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-6 border-r border-border bg-surface px-4 py-6 lg:flex">
-        <Brand portal={portal} />
-        <DashboardNav items={NAV[portal]} layout="sidebar" label={label} />
-        <div className="mt-auto flex flex-col gap-3 border-t border-border pt-4">
-          <Suspense fallback={<Skeleton className="h-12 w-full" />}>
-            <Account />
-          </Suspense>
+      {/* Folds to a strip of icons with the hamburger in the top bar (SidebarToggle); `data-collapsed` marks it. */}
+      <aside
+        id={SIDEBAR_ID}
+        suppressHydrationWarning
+        className="group/sidebar logo-reversed sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-8 overflow-x-hidden bg-navy px-4 py-6 transition-[width,padding] duration-200 data-[collapsed]:w-[76px] data-[collapsed]:px-3 lg:flex motion-reduce:transition-none"
+      >
+        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_RESTORE_SCRIPT }} />
+        <Brand portal={portal} foldable />
+        <DashboardNav items={NAV[portal]} label={label} />
+        <div className="mt-auto group-data-[collapsed]/sidebar:hidden">
+          <SupportCard />
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur lg:hidden">
-          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
-            <Brand portal={portal} />
-            <form action={signOutAction}>
-              <button type="submit" className="flex items-center gap-2 rounded-[10px] px-3 py-2 text-sm font-medium text-muted hover:bg-bg hover:text-text">
-                <LogOutIcon className="h-4 w-4" /> Sign out
-              </button>
-            </form>
+        <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur">
+          <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-10">
+            <div className="flex items-center gap-2 lg:hidden">
+              <MobileMenu label={label} brand={<Brand portal={portal} small />}>
+                <DashboardNav items={NAV[portal]} label={label} />
+                <div className="mt-auto flex flex-col gap-4">
+                  <SupportCard />
+                  <div className="border-t border-white/10 pt-4">
+                    <Suspense fallback={<Skeleton className="h-11 w-full opacity-20" />}>
+                      <DrawerAccount portal={portal} />
+                    </Suspense>
+                  </div>
+                </div>
+              </MobileMenu>
+              <Brand portal={portal} small />
+            </div>
+            <SidebarToggle />
+            {portal === 'tenant' ? (
+              <Form action="/tenant/homes" role="search" className="relative hidden w-full max-w-sm md:block">
+                <label htmlFor="top-search" className="sr-only">
+                  Search homes by area or city
+                </label>
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 h-[18px] w-[18px] -translate-y-1/2 text-muted" />
+                <input
+                  id="top-search"
+                  name="q"
+                  placeholder="Search an area or city"
+                  autoComplete="off"
+                  className="w-full rounded-full border border-border bg-bg py-2.5 pr-4 pl-10 text-sm text-text placeholder:text-muted focus:border-primary focus:bg-surface focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                />
+              </Form>
+            ) : (
+              <div className="hidden md:block">
+                <Link href="/landlord/listings/new" className={`${btn.secondary} ${btn.small}`}>
+                  <PlusIcon className="h-4 w-4" /> New listing
+                </Link>
+              </div>
+            )}
+            <div className="ml-auto">
+              <Suspense fallback={<Skeleton className="h-9 w-9 rounded-full" />}>
+                <AccountMenu portal={portal} />
+              </Suspense>
+            </div>
           </div>
-          <DashboardNav items={NAV[portal]} layout="tabs" label={label} />
         </header>
 
-        <main id="main" className="flex-1 px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+        <main id="main" className="flex-1 px-4 pt-6 pb-12 sm:px-6 lg:px-10 lg:pt-8">
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">{children}</div>
         </main>
       </div>
@@ -61,37 +147,77 @@ export function DashboardShell({ portal, children }: { portal: Portal; children:
   );
 }
 
-function Brand({ portal }: { portal: Portal }) {
+/** The logo, linking to the dashboard home. `foldable`: in the sidebar, where only the house mark shows when it's folded. */
+function Brand({ portal, small = false, foldable = false }: { portal: Portal; small?: boolean; foldable?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5 px-1">
-      <Link href={PORTAL_HOME[portal]} aria-label={`${PORTAL_LABEL[portal]} dashboard home`}>
-        <Logo className="h-7 w-auto" />
-      </Link>
-      <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">{PORTAL_LABEL[portal]}</span>
+    <Link
+      href={PORTAL_HOME[portal]}
+      aria-label={`${PORTAL_LABEL[portal]} dashboard home`}
+      className={`px-1 ${foldable ? 'flex h-8 items-center group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0' : ''}`}
+    >
+      <Logo className={`${small ? 'h-[22px]' : 'h-7'} w-auto ${foldable ? 'shrink-0 group-data-[collapsed]/sidebar:hidden' : ''}`} />
+      {foldable && <LogoMark className="hidden h-8 w-8 group-data-[collapsed]/sidebar:block" />}
+    </Link>
+  );
+}
+
+/** How to reach the SkyHaven team. Hidden until SUPPORT_PHONE or SUPPORT_EMAIL is set. */
+function SupportCard() {
+  if (!SUPPORT_PHONE && !SUPPORT_EMAIL) return null;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl border border-white/15 p-3.5 text-[13px] text-white/75">
+      <p className="flex items-center gap-2 font-semibold text-white">
+        <HelpIcon className="h-4 w-4" /> Need help?
+      </p>
+      <p>Talk to the SkyHaven team about a home, a payment or your account.</p>
+      {SUPPORT_PHONE && (
+        <a href={`tel:${SUPPORT_PHONE.replace(/\s+/g, '')}`} className="font-semibold text-sky-line hover:underline">
+          {SUPPORT_PHONE}
+        </a>
+      )}
+      {SUPPORT_EMAIL && (
+        <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold break-all text-sky-line hover:underline">
+          {SUPPORT_EMAIL}
+        </a>
+      )}
     </div>
   );
 }
 
-/** Who is signed in, and sign out. Reads the session, so it streams in behind its own boundary. */
-async function Account() {
+/** Who is signed in, and the menu behind their photo, top right. Reads the session, so it streams in behind its own boundary. */
+async function AccountMenu({ portal }: { portal: Portal }) {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const name = user.name ?? (user.phone ? formatPhoneForDisplay(user.phone) : null) ?? user.email ?? 'Your account';
+  const detail = user.email ?? (user.phone ? formatPhoneForDisplay(user.phone) : null);
+  return (
+    <ProfileMenu
+      name={name}
+      detail={detail === name ? null : detail}
+      photoUrl={user.photoUrl}
+      profileHref={`${PORTAL_HOME[portal]}/profile`}
+      items={profileMenuItems(portal)}
+    />
+  );
+}
+
+/** Foot of the phone drawer: who is signed in (linking to their profile), and sign out. */
+async function DrawerAccount({ portal }: { portal: Portal }) {
   const user = await getCurrentUser();
   if (!user) return null;
   const name = user.name ?? user.phone ?? user.email ?? 'Your account';
-  const initials = name
-    .split(' ')
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
   return (
-    <div className="flex items-center gap-3 px-1">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary" aria-hidden>
-        {initials}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+    <div className="flex flex-col gap-3">
+      <Link href={`${PORTAL_HOME[portal]}/profile`} className="flex min-w-0 items-center gap-3 rounded-lg px-1 text-white hover:text-sky-line">
+        <Avatar label={name} photoUrl={user.photoUrl} size={36} />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+      </Link>
       <form action={signOutAction}>
-        <button type="submit" aria-label="Sign out" title="Sign out" className="rounded-lg p-2 text-muted hover:bg-bg hover:text-text">
-          <LogOutIcon className="h-[18px] w-[18px]" />
+        <button
+          type="submit"
+          className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-white/20 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/10"
+        >
+          <LogOutIcon className="h-4 w-4" /> Sign out
         </button>
       </form>
     </div>

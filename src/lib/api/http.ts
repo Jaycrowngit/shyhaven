@@ -3,7 +3,23 @@ import { headers } from 'next/headers';
 import { API_INTERNAL_KEY, API_URL } from '../config';
 import type { SkyHavenApi } from './contract';
 import { ApiError, type ApiErrorCode } from './errors';
-import { type ApiOwnListing, toOwnListing } from './from-api';
+import {
+  type ApiBooking,
+  type ApiCard,
+  type ApiInspection,
+  type ApiListingDetail,
+  type ApiOwnListing,
+  type ApiSearchPage,
+  toBooking,
+  toInspection,
+  toListingDetail,
+  toListingSummary,
+  toOwnListing,
+  toSearchResult,
+} from './from-api';
+
+/** Four rows of three on large screens, as with the sample homes. */
+const SEARCH_PAGE_SIZE = 12;
 
 /**
  * The real SkyHaven API over HTTP (`/v1`, Developer Blueprint section 08).
@@ -102,12 +118,24 @@ export const httpApi: SkyHavenApi = {
   logout: (token) => post('/auth/logout', { token }),
   me: (token) => get('/me', { token }),
   updateProfile: (token, body) => request('PATCH', '/me', { token, body }),
+  setEmail: (token, body) => post('/me/email', { token, body }),
+  photoUploadUrl: (token, contentType) => post('/me/photo/upload-url', { token, body: { contentType } }),
+  setPhoto: (token, key) => request('PUT', '/me/photo', { token, body: { key } }),
+  removePhoto: (token) => request('DELETE', '/me/photo', { token }),
+  changePassword: async (token, body) => {
+    await post('/me/password', { token, body });
+  },
+  deleteAccount: (token) => request('DELETE', '/me', { token }),
 
-  searchListings: ({ q, city, type, minBeds, maxRent, sort, cursor }) =>
-    get('/search/listings', { query: { q, city, type, minBeds, maxRent: maxRent ? maxRent * 100 : undefined, sort, cursor } }),
+  searchListings: async ({ q, city, type, minBeds, maxRent, sort, cursor }) =>
+    toSearchResult(
+      await get<ApiSearchPage>('/search/listings', {
+        query: { q, city, type, minBedrooms: minBeds, maxRent: maxRent ? maxRent * 100 : undefined, sort, cursor, limit: SEARCH_PAGE_SIZE },
+      }),
+    ),
   getListing: async (slug) => {
     try {
-      return await get(`/listings/${encodeURIComponent(slug)}`);
+      return toListingDetail(await get<ApiListingDetail>(`/listings/${encodeURIComponent(slug)}`));
     } catch (e) {
       if (e instanceof ApiError && e.code === 'not_found') return null;
       throw e;
@@ -116,16 +144,21 @@ export const httpApi: SkyHavenApi = {
   inspectionSlots: (listingId) => get(`/listings/${listingId}/inspection-slots`),
   cities: () => get('/search/cities'),
 
-  savedListings: (token) => get('/me/saved-listings', { token }),
+  savedListings: async (token) => (await get<ApiCard[]>('/me/saved-listings', { token })).map(toListingSummary),
   setSaved: (token, listingId, saved) => request(saved ? 'POST' : 'DELETE', `/listings/${listingId}/save`, { token }),
   requestInspection: (token, { listingId, slotAt }) => post(`/listings/${listingId}/inspections`, { token, body: { slotAt } }),
-  myInspections: (token) => get('/me/inspections', { token }),
+  myInspections: async (token) => (await get<ApiInspection[]>('/me/inspections', { token })).map(toInspection),
   createBooking: (token, body) => post('/bookings', { token, body }),
   initPayment: (token, bookingId, idempotencyKey) =>
-    post('/payments/init', { token, body: { bookingId }, headers: { 'Idempotency-Key': idempotencyKey } }),
+    post<{ reference: string; authorizationUrl: string | null }>('/payments/init', { token, body: { bookingId }, headers: { 'Idempotency-Key': idempotencyKey } }).then(
+      (p) => {
+        if (!p.authorizationUrl) throw new ApiError('conflict', 'This payment has already been made or has ended. Refresh to see your booking.', 409);
+        return { reference: p.reference, checkoutUrl: p.authorizationUrl };
+      },
+    ),
   verifyPayment: (token, reference) => post(`/payments/${encodeURIComponent(reference)}/verify`, { token }),
-  myBookings: (token) => get('/bookings', { token }),
-  getBooking: (token, bookingId) => get(`/bookings/${bookingId}`, { token }),
+  myBookings: async (token) => (await get<ApiBooking[]>('/bookings', { token })).map(toBooking),
+  getBooking: async (token, bookingId) => toBooking(await get<ApiBooking>(`/bookings/${bookingId}`, { token })),
   confirmMoveIn: (token, bookingId) => post(`/bookings/${bookingId}/confirm-move-in`, { token }),
   openDispute: (token, bookingId, body) => post(`/bookings/${bookingId}/disputes`, { token, body }),
 
@@ -152,4 +185,17 @@ export const httpApi: SkyHavenApi = {
   submitListing: (token, listingId) => post(`/listings/${listingId}/submit`, { token }),
   setListingPaused: (token, listingId, paused) => post(`/listings/${listingId}/${paused ? 'pause' : 'resume'}`, { token }),
   landlordMoney: (token) => get('/landlord/money', { token }),
+  landlordInspections: async (token) =>
+    (await get<(ApiInspection & { tenantFirstName: string })[]>('/landlord/inspections', { token })).map((i) => ({
+      ...toInspection(i),
+      tenantFirstName: i.tenantFirstName,
+    })),
+  respondToInspection: async (token, inspectionId, decision) => {
+    const i = await post<ApiInspection & { tenantFirstName: string }>(
+      `/landlord/inspections/${encodeURIComponent(inspectionId)}/${decision === 'no_show' ? 'no-show' : decision}`,
+      { token },
+    );
+    return { ...toInspection(i), tenantFirstName: i.tenantFirstName };
+  },
+  landlordPayouts: (token) => get('/landlord/payouts', { token }),
 };

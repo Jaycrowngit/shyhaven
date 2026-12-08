@@ -19,7 +19,8 @@ export function parseSearchParams(raw: Raw): SearchParams {
     minBeds: int(one(raw.minBeds), 12),
     maxRent: int(one(raw.maxRent), 1_000_000_000),
     sort: sort === 'price_asc' || sort === 'price_desc' || sort === 'newest' ? sort : undefined,
-    cursor: int(one(raw.cursor), 100_000)?.toString(),
+    // The API's page cursors are opaque base64url strings (the sample homes use plain numbers, which also fit).
+    cursor: /^[\w-]{1,500}$/.test(one(raw.cursor) ?? '') ? one(raw.cursor) : undefined,
   };
 }
 

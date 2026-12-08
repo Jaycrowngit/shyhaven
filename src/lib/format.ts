@@ -39,6 +39,43 @@ const dateTimeFmt = new Intl.DateTimeFormat('en-GB', {
 export const formatDate = (iso: string) => dateFmt.format(new Date(iso));
 export const formatDateTime = (iso: string) => dateTimeFmt.format(new Date(iso));
 
+const longDayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Lagos' });
+const hourFmt = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Lagos' });
+const chipWeekdayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'Africa/Lagos' });
+const chipDayFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', timeZone: 'Africa/Lagos' });
+const chipTimeFmt = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Africa/Lagos' });
+
+/** "Thursday, 4 December" in Lagos time, for dashboard headers. */
+export const formatLongDay = (now: Date) => longDayFmt.format(now);
+const monthYearFmt = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' });
+/** "December 2026", for "Member since". */
+export const formatMonthYear = (iso: string) => monthYearFmt.format(new Date(iso));
+
+/** "Good morning" / "Good afternoon" / "Good evening", by the hour in Lagos. */
+export function greeting(now: Date): string {
+  const h = Number(hourFmt.format(now));
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+/** How long until `iso`, in words: "2 days, 4 hours", "3 hours", "less than an hour". */
+export function timeUntil(iso: string, now: Date): string {
+  const ms = Date.parse(iso) - now.getTime();
+  if (ms <= 0) return 'now';
+  const hours = Math.floor(ms / 3_600_000);
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  if (days > 0) return rest ? `${plural(days, 'day')}, ${plural(rest, 'hour')}` : plural(days, 'day');
+  if (hours > 0) return plural(hours, 'hour');
+  return 'less than an hour';
+}
+
+/** Parts for a calendar-style date chip: { weekday: 'FRI', day: '5', time: '10:00 am' }, in Lagos time. */
+export function dateChip(iso: string) {
+  const d = new Date(iso);
+  return { weekday: chipWeekdayFmt.format(d).toUpperCase(), day: chipDayFmt.format(d), time: chipTimeFmt.format(d) };
+}
+
 export const LISTING_TYPE_LABEL: Record<ListingType, string> = {
   apartment: 'Flat',
   house: 'House',
@@ -86,3 +123,9 @@ export const INSPECTION_STATUS_UI: Record<InspectionStatus, { label: string; ton
 };
 
 export type { Tone };
+
+/** +2348031234567 → 0803 123 4567, the way Nigerians write it. Anything else is shown as stored. */
+export function formatPhoneForDisplay(phone: string): string {
+  const m = /^\+234(\d{3})(\d{3})(\d{4})$/.exec(phone);
+  return m ? `0${m[1]} ${m[2]} ${m[3]}` : phone;
+}

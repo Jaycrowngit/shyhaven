@@ -35,8 +35,8 @@ const COLUMNS = [
 export function SiteFooter() {
   return (
     <footer className="mt-auto bg-[#0E2A47] text-white">
-      <div className="shell grid gap-10 pt-16 pb-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
-        <div className="flex flex-col gap-4">
+      <div className="shell grid grid-cols-2 gap-x-6 gap-y-10 pt-16 pb-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <div className="col-span-2 flex flex-col gap-4 md:col-span-1">
           <Link href="/" aria-label="SkyHaven home" className="logo-reversed w-fit">
             <Logo className="h-8 w-auto" />
           </Link>

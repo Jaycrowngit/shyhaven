@@ -222,3 +222,8 @@ details > summary {
 details > summary::-webkit-details-marker {
   display: none;
 }
+
+/* The page behind an open drawer or dialog stays still. */
+html:has(dialog[open]:modal) {
+  overflow: hidden;
+}

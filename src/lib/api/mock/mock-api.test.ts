@@ -386,3 +386,101 @@ describe('landlord: listing lifecycle (Blueprint 04)', () => {
     await expect(api.myListing(token, 'l_yaba')).rejects.toMatchObject({ code: 'not_found' });
   });
 });
+
+describe('profile', () => {
+  it('confirms a new email with a code sent to it, and refuses one another account already uses', async () => {
+    const token = await signUp('+2348030000101');
+    const { devCode } = await api.requestOtp({ channel: 'email', destination: 'ada@example.com' });
+    const wrongCode = devCode === '000000' ? '111111' : '000000';
+    await expect(api.setEmail(token, { email: 'ada@example.com', code: wrongCode })).rejects.toMatchObject({ code: 'validation' });
+    passCooldown();
+    const fresh = await api.requestOtp({ channel: 'email', destination: 'ada@example.com' });
+    expect((await api.setEmail(token, { email: 'ada@example.com', code: fresh.devCode! })).email).toBe('ada@example.com');
+
+    const other = await signUp('+2348030000102');
+    passCooldown();
+    const again = await api.requestOtp({ channel: 'email', destination: 'ada@example.com' });
+    await expect(api.setEmail(other, { email: 'ada@example.com', code: again.devCode! })).rejects.toMatchObject({ code: 'conflict' });
+  });
+
+  it('takes a photo only from the account’s own upload key, and removes it', async () => {
+    const token = await signUp('+2348030000103');
+    const { key } = await api.photoUploadUrl(token, 'image/jpeg');
+    await expect(api.setPhoto(token, 'avatars/someone-else/x.jpg')).rejects.toMatchObject({ code: 'validation' });
+    expect((await api.setPhoto(token, key)).photoUrl).toContain(key);
+    expect((await api.removePhoto(token)).photoUrl).toBeNull();
+  });
+
+  it('changes the password only with the current one, keeping this session and ending the others', async () => {
+    const token = await signUp('+2348030000104');
+    const other = (await api.login({ identifier: '+2348030000104', password: PASSWORD })).accessToken;
+    await expect(api.changePassword(token, { currentPassword: 'wrong-pass-1', newPassword: 'Newhome2027' })).rejects.toMatchObject({
+      fields: { currentPassword: expect.any(String) },
+    });
+    await api.changePassword(token, { currentPassword: PASSWORD, newPassword: 'Newhome2027' });
+    expect((await api.me(token)).hasPassword).toBe(true);
+    await expect(api.me(other)).rejects.toMatchObject({ code: 'unauthorized' });
+    expect((await api.login({ identifier: '+2348030000104', password: 'Newhome2027' })).accessToken).toBeTruthy();
+  });
+
+  it('deletes the account and its sessions, but not while rent is held for one of its bookings', async () => {
+    const token = await signUp('+2348030000105', 'Test User', { email: 'del@example.com' });
+    await api.deleteAccount(token);
+    await expect(api.me(token)).rejects.toMatchObject({ code: 'unauthorized' });
+
+    const tenant = await signUp('+2348030000106', 'Test User', { email: 'pay@example.com' });
+    await bookAndPay(tenant, YABA);
+    await expect(api.deleteAccount(tenant)).rejects.toMatchObject({ code: 'conflict' });
+  });
+});
+
+describe('landlord: inspection requests (planned API: /landlord/inspections)', () => {
+  /** A landlord with one live listing, and a renter who has asked to inspect it. */
+  async function requested() {
+    const landlord = await readyLandlord('+2348099999999');
+    const listing = await api.createListing(landlord, draft());
+    await api.submitListing(landlord, listing.id);
+    sandbox.review(listing.id, 'approve');
+    const renter = await signUp('+2348031234567', 'Chidinma Okafor');
+    const slotAt = (await api.inspectionSlots(listing.id))[0]!;
+    const inspection = await api.requestInspection(renter, { listingId: listing.id, slotAt });
+    return { landlord, renter, listing, slotAt, inspection };
+  }
+
+  it('shows the request to the landlord with only the tenant’s first name', async () => {
+    const { landlord, inspection } = await requested();
+    const list = await api.landlordInspections(landlord);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: inspection.id, status: 'requested', tenantFirstName: 'Chidinma' });
+  });
+
+  it('lets the landlord confirm a request once, and the renter sees it confirmed', async () => {
+    const { landlord, renter, inspection } = await requested();
+    expect((await api.respondToInspection(landlord, inspection.id, 'confirm')).status).toBe('confirmed');
+    expect((await api.myInspections(renter))[0]?.status).toBe('confirmed');
+    await expect(api.respondToInspection(landlord, inspection.id, 'confirm')).rejects.toMatchObject({ code: 'conflict' });
+  });
+
+  it('declining cancels the visit', async () => {
+    const { landlord, renter, inspection } = await requested();
+    await api.respondToInspection(landlord, inspection.id, 'decline');
+    expect((await api.myInspections(renter))[0]?.status).toBe('cancelled');
+  });
+
+  it('marks a visit as done or missed only after it has happened', async () => {
+    const { landlord, slotAt, inspection } = await requested();
+    await api.respondToInspection(landlord, inspection.id, 'confirm');
+    await expect(api.respondToInspection(landlord, inspection.id, 'done')).rejects.toMatchObject({ code: 'conflict' });
+    vi.setSystemTime(Date.parse(slotAt) + 3_600_000);
+    expect((await api.respondToInspection(landlord, inspection.id, 'no_show')).status).toBe('no_show');
+  });
+
+  it('hides other landlords’ inspections, and refuses tenants', async () => {
+    const { renter, inspection } = await requested();
+    const other = await readyLandlord('+2348099999998', 'Bola Ade');
+    expect(await api.landlordInspections(other)).toEqual([]);
+    await expect(api.respondToInspection(other, inspection.id, 'confirm')).rejects.toMatchObject({ code: 'not_found' });
+    await expect(api.landlordInspections(renter)).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(api.landlordPayouts(renter)).rejects.toMatchObject({ code: 'forbidden' });
+  });
+});

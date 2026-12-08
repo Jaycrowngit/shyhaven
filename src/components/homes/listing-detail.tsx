@@ -18,6 +18,7 @@ import {
   LockIcon,
   PinIcon,
   SampleBadge,
+  TakenBadge,
   ShieldIcon,
   Skeleton,
   VerifiedBadge,
@@ -65,7 +66,7 @@ export async function ListingDetailView({ params, base }: { params: Promise<{ sl
   const dueAtBooking = listing.rent + listing.fees.cautionDeposit;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="@container flex flex-col gap-6">
       {base !== 'preview' && (
         <nav aria-label="Breadcrumb" className="text-sm text-muted">
           <Link href={base} className="hover:text-primary">{base === '/homes' ? 'Homes' : 'Find a home'}</Link> <span aria-hidden>/</span>{' '}
@@ -76,12 +77,13 @@ export async function ListingDetailView({ params, base }: { params: Promise<{ sl
 
       <Gallery listing={listing} />
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
-        <div className="flex flex-col gap-8">
+      <div className="grid gap-8 @4xl:grid-cols-[minmax(0,1fr)_340px] @5xl:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="flex min-w-0 flex-col gap-8">
           <header className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
               {listing.verifiedAt && <VerifiedBadge />}
               {listing.isSample && <SampleBadge />}
+              <TakenBadge availability={listing.availability} />
               <span className="text-sm text-muted">{LISTING_TYPE_LABEL[listing.type]}{listing.furnished ? ' · Furnished' : ''}</span>
             </div>
             <h1 className="font-display text-3xl font-extrabold tracking-tight text-heading">{listing.title}</h1>
@@ -91,8 +93,22 @@ export async function ListingDetailView({ params, base }: { params: Promise<{ sl
             <ul className="flex flex-wrap gap-x-6 gap-y-2 text-[15px]">
               <li className="flex items-center gap-2"><BedIcon className="h-5 w-5 text-muted" />{bedsLabel(listing.bedrooms, listing.type)}</li>
               <li className="flex items-center gap-2"><BathIcon className="h-5 w-5 text-muted" />{listing.bathrooms} bathroom{listing.bathrooms === 1 ? '' : 's'}</li>
-              <li>Available from {formatDate(listing.availableFrom)}</li>
+              {listing.availability === 'available' && <li>Available from {formatDate(listing.availableFrom)}</li>}
             </ul>
+            {/* Phones: the booking card sits below all the details, so show the price and a shortcut to it up here. */}
+            {base !== 'preview' && (
+              <div className="mt-1 flex items-center justify-between gap-3 rounded-[14px] border border-border bg-surface p-4 @4xl:hidden">
+                <p>
+                  <span className="font-display text-xl font-extrabold text-heading">{formatMoney(listing.rent)}</span>
+                  <span className="text-sm text-muted"> / year</span>
+                </p>
+                {listing.available && (
+                  <a href="#book" className={`${btn.accent} px-4 py-2.5 text-sm`}>
+                    Rent or inspect
+                  </a>
+                )}
+              </div>
+            )}
           </header>
 
           <section aria-labelledby="about">
@@ -151,16 +167,18 @@ export async function ListingDetailView({ params, base }: { params: Promise<{ sl
         </div>
 
         {/* Sticks below the public navbar; the dashboard has no top bar on large screens. */}
-        <aside className={`lg:sticky lg:self-start ${base === '/homes' ? 'lg:top-24' : 'lg:top-10'}`}>
+        <aside id="book" className="scroll-mt-24 @4xl:sticky @4xl:top-24 @4xl:self-start">
           <div className={`${card} flex flex-col gap-4 p-5 shadow-sm`}>
             <div>
               <p className="font-display text-3xl font-extrabold text-heading">
                 {formatMoney(listing.rent)}
                 <span className="text-base font-medium text-muted"> / year</span>
               </p>
-              <p className="mt-1 text-sm text-muted">
-                {formatMoney(dueAtBooking)} due when you book, including the {formatMoney(listing.fees.cautionDeposit)} caution deposit.
-              </p>
+              {(listing.available || base === 'preview') && (
+                <p className="mt-1 text-sm text-muted">
+                  {formatMoney(dueAtBooking)} due when you book, including the {formatMoney(listing.fees.cautionDeposit)} caution deposit.
+                </p>
+              )}
             </div>
             {base === 'preview' ? (
               <Alert tone="info">This is how tenants see your listing. They book, pay and request inspections here.</Alert>
@@ -169,7 +187,7 @@ export async function ListingDetailView({ params, base }: { params: Promise<{ sl
                 <Actions listing={listing} />
               </Suspense>
             ) : (
-              <Alert tone="info">This home has been reserved by another tenant.</Alert>
+              <TakenNotice listing={listing} base={base} />
             )}
             <div className="flex gap-3 rounded-[10px] bg-primary-soft p-3 text-sm">
               <LockIcon className="h-5 w-5 shrink-0 text-primary" />
@@ -188,12 +206,43 @@ export async function ListingDetailView({ params, base }: { params: Promise<{ sl
 function Gallery({ listing }: { listing: ListingDetail }) {
   const [main, ...rest] = listing.photos;
   return (
-    <div className="grid gap-2 overflow-hidden rounded-[18px] sm:grid-cols-4 sm:grid-rows-2 sm:aspect-[2.4/1]">
-      <div className="relative aspect-[4/3] sm:col-span-2 sm:row-span-2 sm:aspect-auto">
+    <>
+      {/* Phones: swipe through every photo; the next one peeks in so it's clear there are more. */}
+      <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto rounded-[18px] [scrollbar-width:none] sm:hidden">
+        {listing.photos.map((p, i) => (
+          <div key={p.key || i} className={`relative aspect-[4/3] shrink-0 snap-center overflow-hidden rounded-[18px] ${listing.photos.length > 1 ? 'w-[88%]' : 'w-full'}`}>
+            <Image src={p.url} alt={p.alt} fill priority={i === 0} sizes="90vw" className="object-cover" />
+            {i === 0 && listing.photos.length > 1 && (
+              <span className="absolute right-3 bottom-3 rounded-full bg-navy/80 px-2.5 py-1 text-xs font-semibold text-white">
+                {listing.photos.length} photos
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      <GalleryGrid main={main} rest={rest} />
+    </>
+  );
+}
+
+/** Main photo large, the next ones beside it: 4, 2 or 1 of them, so the grid never has empty cells. */
+const GALLERY_LAYOUT = {
+  4: { grid: 'sm:grid-cols-4 sm:grid-rows-2', main: 'sm:col-span-2 sm:row-span-2' },
+  2: { grid: 'sm:grid-cols-3 sm:grid-rows-2', main: 'sm:col-span-2 sm:row-span-2' },
+  1: { grid: 'sm:grid-cols-2', main: '' },
+  0: { grid: 'sm:grid-cols-1', main: '' },
+} as const;
+
+function GalleryGrid({ main, rest }: { main: ListingDetail['photos'][number]; rest: ListingDetail['photos'] }) {
+  const shown = rest.length >= 4 ? 4 : rest.length >= 2 ? 2 : rest.length;
+  const layout = GALLERY_LAYOUT[shown as keyof typeof GALLERY_LAYOUT];
+  return (
+    <div className={`hidden gap-2 overflow-hidden rounded-[18px] sm:grid sm:aspect-[2.4/1] ${layout.grid}`}>
+      <div className={`relative aspect-[4/3] sm:aspect-auto ${layout.main}`}>
         <Image src={main.url} alt={main.alt} fill priority sizes="(min-width: 640px) 50vw, 100vw" className="object-cover" />
       </div>
-      {rest.slice(0, 4).map((p) => (
-        <div key={p.key} className="relative hidden sm:block">
+      {rest.slice(0, shown).map((p) => (
+        <div key={p.key} className="relative">
           <Image src={p.url} alt={p.alt} fill sizes="25vw" className="object-cover" />
         </div>
       ))}
@@ -240,16 +289,43 @@ async function Actions({ listing }: { listing: ListingDetail }) {
           <HeartIcon className="h-4 w-4" filled={isSaved} /> {isSaved ? 'Saved' : 'Save this home'}
         </SubmitButton>
       </form>
+      {/* Sample homes are a demo (lib/api/sample-activity): saving, viewings and rent work, but nothing is real. */}
+      {listing.isSample && (
+        <p className="text-center text-xs leading-relaxed text-muted">Sample home: try saving, booking a viewing or renting it. It’s a demo, so no money moves.</p>
+      )}
+    </div>
+  );
+}
+
+/** Instead of the booking buttons, on a home another tenant has taken. Points to similar homes that are still free. */
+function TakenNotice({ listing, base }: { listing: ListingDetail; base: HomesBase }) {
+  const similar = `${base}?city=${encodeURIComponent(listing.city)}&minBeds=${listing.bedrooms}`;
+  return (
+    <div className="flex flex-col gap-3">
+      <Alert tone="info">
+        {listing.availability === 'rented' ? (
+          <>
+            <strong>Rented.</strong> This home has a tenant now, so it’s off the market.
+          </>
+        ) : (
+          <>
+            <strong>Reserved.</strong> Another tenant has paid for this home and is moving in soon. If that falls through, it comes back on SkyHaven.
+          </>
+        )}
+      </Alert>
+      <Link href={similar} className={`${btn.secondary} w-full`}>
+        See similar homes in {listing.city}
+      </Link>
     </div>
   );
 }
 
 export function ListingSkeleton() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="@container flex flex-col gap-6">
       <Skeleton className="h-4 w-48" />
       <Skeleton className="aspect-[2.4/1] w-full" />
-      <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
+      <div className="grid gap-8 @4xl:grid-cols-[minmax(0,1fr)_340px] @5xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-3">
           <Skeleton className="h-8 w-3/4" />
           <Skeleton className="h-4 w-1/3" />
