@@ -1,10 +1,7 @@
 import { cacheLife } from 'next/cache';
 import Link from 'next/link';
-import { RC_NUMBER, SITE_URL } from '@/lib/config';
+import { RC_NUMBER } from '@/lib/config';
 import { Logo } from './logo';
-
-/** The site's address without the scheme, e.g. skyhaven.ng. */
-const WEBSITE = SITE_URL.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 const COLUMNS = [
   {
@@ -70,12 +67,7 @@ export function SiteFooter() {
             </p>
           )}
         </div>
-        <div className="flex flex-col gap-1 md:items-end">
-          <a href={SITE_URL} className="w-fit font-semibold text-white/75 transition-colors hover:text-white">
-            {WEBSITE}
-          </a>
-          <p>Made for renters and landlords in Nigeria.</p>
-        </div>
+        <p>Made for renters and landlords in Nigeria.</p>
       </div>
     </footer>
   );

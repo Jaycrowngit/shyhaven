@@ -19,7 +19,14 @@ export const LISTINGS_SOURCE: 'sample' | 'api' = process.env.SKYHAVEN_LISTINGS_S
 /** Sample homes use stock photos, so the whole site stays out of search engines while they are shown. */
 export const SHOWS_SAMPLE_LISTINGS = LISTINGS_SOURCE === 'sample';
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+/**
+ * The site's public address, for canonical links, the sitemap and the footer. NEXT_PUBLIC_SITE_URL wins; on Vercel it
+ * falls back to the project's production domain (VERCEL_PROJECT_PRODUCTION_URL, set by Vercel), never to localhost.
+ */
+export const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000')
+).replace(/\/$/, '');
 
 /** How tenants and landlords reach the SkyHaven team. The dashboard's "Need help?" card stays hidden until one is set. */
 export const SUPPORT_PHONE = process.env.SUPPORT_PHONE?.trim() || '';
