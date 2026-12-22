@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookingProgress, currentHome, moneyHeld, nextStep, upcomingInspections } from './tenant';
+import { bookingProgress, currentHome, homeCalendar, moneyHeld, nextStep, upcomingInspections } from './tenant';
 import type { Booking, Inspection, ListingSummary } from './types';
 
 const listing = { id: 'l1', slug: 'home', title: 'Home' } as ListingSummary;
@@ -100,5 +100,40 @@ describe('currentHome', () => {
     const older = booking({ id: 'older', paidAt: '2026-11-01T00:00:00Z' });
     const newer = booking({ id: 'newer', paidAt: '2026-12-03T00:00:00Z', moveInDate: '2027-01-10' });
     expect(currentHome([older, newer, movedIn('2026-03-01')], now)?.booking.id).toBe('newer');
+  });
+});
+
+describe('homeCalendar', () => {
+  const label = (c: string) => `Label ${c}`;
+
+  it('dates the rent, move-in, the last day to report a problem, the renewal and visits', () => {
+    const paid = booking({ id: 'b1', moveInDate: '2026-12-10', paidAt: '2026-12-02T10:00:00Z', autoReleaseAt: '2026-12-13T23:00:00Z' });
+    const home = currentHome([paid], now)!;
+    const events = homeCalendar(
+      home,
+      [inspection({ id: 'i', slotAt: '2026-12-06T10:00:00Z', status: 'confirmed' }), inspection({ id: 'x', status: 'cancelled' })],
+      [
+        { id: 'm1', category: 'plumbing', status: 'scheduled', visitAt: '2026-12-07T09:00:00Z', listing: { id: 'l1', slug: 'home', title: 'Home', area: '', city: '' } },
+        { id: 'm2', category: 'pest', status: 'received', visitAt: null, listing: { id: 'l1', slug: 'home', title: 'Home', area: '', city: '' } },
+      ],
+      label,
+    );
+    expect(events.map((e) => [e.date, e.kind, e.title])).toEqual([
+      ['2026-12-02', 'rent', 'Rent paid'],
+      ['2026-12-06', 'inspection', 'Inspection'],
+      ['2026-12-07', 'repair', 'Repair visit'],
+      ['2026-12-10', 'move_in', 'Move-in day'],
+      ['2026-12-14', 'confirm', 'Last day to report a problem'],
+      ['2027-10-11', 'renewal', 'Renewal reminder'],
+      ['2027-12-10', 'renewal', 'Rent renews'],
+    ]);
+    expect(events.find((e) => e.kind === 'repair')?.detail).toBe('Label plumbing');
+  });
+
+  it('says "Moved in" once the tenant lives there, without the report deadline', () => {
+    const home = currentHome([booking({ status: 'released', moveInDate: '2026-11-01', releasedAt: '2026-11-02T00:00:00Z' })], now)!;
+    const kinds = homeCalendar(home, [], [], label).map((e) => e.title);
+    expect(kinds).toContain('Moved in');
+    expect(kinds).not.toContain('Last day to report a problem');
   });
 });

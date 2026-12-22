@@ -1,8 +1,11 @@
 import Form from 'next/form';
 import Link from 'next/link';
-import { Suspense, type ReactNode } from 'react';
+import { cache, Suspense, type ReactNode } from 'react';
 import { signOutAction } from '@/app/actions/auth';
+import { api } from '@/lib/api';
 import { getCurrentUser } from '@/lib/dal';
+import { getAccessToken } from '@/lib/session';
+import { currentHome } from '@/lib/tenant';
 import { formatPhoneForDisplay } from '@/lib/format';
 import { PORTAL_HOME, PORTAL_LABEL, type Portal } from '@/lib/portal';
 import { Logo, LogoMark } from '../logo';
@@ -26,6 +29,7 @@ import {
   Skeleton,
   UserIcon,
   WalletIcon,
+  WrenchIcon,
 } from '../ui';
 import { DashboardNav, type DashboardNavItem } from './dashboard-nav';
 import { MobileMenu } from './mobile-menu';
@@ -40,6 +44,7 @@ const NAV: Record<Portal, DashboardNavItem[]> = {
     { href: '/tenant/inspections', label: 'Inspections', icon: <CalendarIcon /> },
     { href: '/tenant/bookings', label: 'My rentals', icon: <KeyIcon /> },
     { href: '/tenant/saved', label: 'Saved homes', icon: <HeartIcon /> },
+    { href: '/tenant/maintenance', label: 'Maintenance', icon: <WrenchIcon /> },
     { href: '/tenant/profile', label: 'Profile', icon: <UserIcon /> },
   ],
   landlord: [
@@ -52,16 +57,47 @@ const NAV: Record<Portal, DashboardNavItem[]> = {
   ],
 };
 
+/**
+ * Whether the signed-in tenant has secured a home (paid the rent). From then on saved homes leave the menus and
+ * maintenance takes their place. Asked once per request; any failure just keeps the house-hunting menus.
+ */
+const tenantHasHome = cache(async (): Promise<boolean> => {
+  const token = await getAccessToken();
+  if (!token) return false;
+  try {
+    return currentHome(await api.myBookings(token), new Date()) !== null;
+  } catch {
+    return false;
+  }
+});
+
+const navFor = (portal: Portal, hasHome: boolean) => (portal === 'tenant' && hasHome ? NAV.tenant.filter((i) => i.href !== '/tenant/saved') : NAV[portal]);
+
+/** The dashboard links for this account. Streams in; until then the full list shows. */
+async function PortalNav({ portal, label }: { portal: Portal; label: string }) {
+  return <DashboardNav items={navFor(portal, portal === 'tenant' && (await tenantHasHome()))} label={label} />;
+}
+
+function Nav({ portal, label }: { portal: Portal; label: string }) {
+  return (
+    <Suspense fallback={<DashboardNav items={NAV[portal]} label={label} />}>
+      <PortalNav portal={portal} label={label} />
+    </Suspense>
+  );
+}
+
 /** The account menu's links, besides "View profile" and "Sign out". */
-function profileMenuItems(portal: Portal): ProfileMenuItem[] {
+function profileMenuItems(portal: Portal, hasHome: boolean): ProfileMenuItem[] {
   const profile = `${PORTAL_HOME[portal]}/profile`;
   const help = SUPPORT_EMAIL ? `mailto:${SUPPORT_EMAIL}` : SUPPORT_PHONE ? `tel:${SUPPORT_PHONE.replace(/\s+/g, '')}` : null;
   return [
     { href: `${profile}#settings`, label: 'Account settings', icon: <SettingsIcon /> },
     { href: `${profile}#security`, label: 'Password and security', icon: <LockIcon /> },
-    portal === 'tenant'
-      ? { href: '/tenant/saved', label: 'Saved homes', icon: <HeartIcon /> }
-      : { href: '/landlord/onboarding', label: 'Verification and bank', icon: <ShieldIcon /> },
+    portal === 'landlord'
+      ? { href: '/landlord/onboarding', label: 'Verification and bank', icon: <ShieldIcon /> }
+      : hasHome
+        ? { href: '/tenant/maintenance', label: 'Maintenance', icon: <WrenchIcon /> }
+        : { href: '/tenant/saved', label: 'Saved homes', icon: <HeartIcon /> },
     ...(help ? [{ href: help, label: 'Help and support', icon: <HelpIcon /> }] : []),
   ];
 }
@@ -86,7 +122,7 @@ export function DashboardShell({ portal, children }: { portal: Portal; children:
       >
         <script dangerouslySetInnerHTML={{ __html: SIDEBAR_RESTORE_SCRIPT }} />
         <Brand portal={portal} foldable />
-        <DashboardNav items={NAV[portal]} label={label} />
+        <Nav portal={portal} label={label} />
         <div className="mt-auto group-data-[collapsed]/sidebar:hidden">
           <SupportCard />
         </div>
@@ -97,7 +133,7 @@ export function DashboardShell({ portal, children }: { portal: Portal; children:
           <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-10">
             <div className="flex items-center gap-2 lg:hidden">
               <MobileMenu label={label} brand={<Brand portal={portal} small />}>
-                <DashboardNav items={NAV[portal]} label={label} />
+                <Nav portal={portal} label={label} />
                 <div className="mt-auto flex flex-col gap-4">
                   <SupportCard />
                   <div className="border-t border-white/10 pt-4">
@@ -196,7 +232,7 @@ async function AccountMenu({ portal }: { portal: Portal }) {
       detail={detail === name ? null : detail}
       photoUrl={user.photoUrl}
       profileHref={`${PORTAL_HOME[portal]}/profile`}
-      items={profileMenuItems(portal)}
+      items={profileMenuItems(portal, portal === 'tenant' && (await tenantHasHome()))}
     />
   );
 }

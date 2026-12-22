@@ -2,7 +2,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { cookieOptions } from '../session';
 import { lagosDate } from '../tenant';
-import type { Booking, Inspection, ListingSummary } from '../types';
+import type { Booking, Inspection, ListingSummary, MaintenanceCategory, MaintenanceRequest, MaintenanceUrgency } from '../types';
 import { ApiError } from './errors';
 import { mockApi, sampleHome } from './mock';
 
@@ -10,7 +10,7 @@ import { mockApi, sampleHome } from './mock';
  * The tenant demo for the sample homes, while `SKYHAVEN_LISTINGS_SOURCE=sample`.
  *
  * Sample homes aren't in the API's database, so the API can't save, inspect or book them. Instead each tenant gets
- * a few starter saved homes, inspections and a rental, and can save, book inspections and rent sample homes
+ * a few starter saved homes and inspections, and can save, book inspections, rent sample homes and request repairs
  * themselves. It all lives in one httpOnly cookie, so it survives restarts and works on serverless hosting, and it
  * is tied to the signed-in account. Paying for a sample booking is pretend: no money moves.
  *
@@ -42,6 +42,8 @@ interface State {
     releasedAt: number | null;
     dispute: { reason: string; openedAt: number } | null;
   }[];
+  /** Added later: older cookies don't have it. */
+  maintenance?: { id: string; bookingId: string; category: MaintenanceCategory; urgency: MaintenanceUrgency; details: string; createdAt: number; cancelled: boolean }[];
 }
 
 const newId = (prefix: string) => `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
@@ -60,9 +62,11 @@ function accountOf(token: string): string {
   }
 }
 
-/** What a new tenant starts with, so every page has something to show. */
+/**
+ * What a new tenant starts with: saved homes and inspections, but no rental, so they begin on the house-hunting
+ * dashboard and switch to the home dashboard once they rent (and pretend-pay for) a sample home.
+ */
 function starter(u: string, now: number): State {
-  const today = lagosDate(new Date(now));
   return {
     u,
     saved: ['l_yaba', 'l_bodija', 'l_kubwa'],
@@ -71,18 +75,8 @@ function starter(u: string, now: number): State {
       { id: 'demo_insp_2', listingId: 'l_ajah', slotAt: slotIn(now, 4, 10), status: 'requested' },
       { id: 'demo_insp_3', listingId: 'l_surulere', slotAt: slotIn(now, -6, 15), status: 'done' },
     ],
-    bookings: [
-      {
-        id: 'demo_bk_1',
-        listingId: 'l_ogba',
-        moveInDate: addDays(today, 5),
-        status: 'paid_held',
-        createdAt: now - 3 * DAY,
-        paidAt: now - 3 * DAY + 20 * 60_000,
-        releasedAt: null,
-        dispute: null,
-      },
-    ],
+    bookings: [],
+    maintenance: [],
   };
 }
 
@@ -105,6 +99,7 @@ async function store(state: State) {
   state.saved = state.saved.slice(-20);
   state.inspections = state.inspections.slice(-10);
   state.bookings = state.bookings.slice(-6);
+  state.maintenance = (state.maintenance ?? []).slice(-5);
   (await cookies()).set(COOKIE, Buffer.from(JSON.stringify(state)).toString('base64url'), { ...cookieOptions, maxAge: MAX_AGE });
 }
 
@@ -144,6 +139,32 @@ function toBooking(b: State['bookings'][number], now: number): Booking | null {
     address: paid ? h.address : null,
     landlordContact: paid ? { name: h.landlordName, phone: '+234 800 000 0000' } : null,
     dispute: b.dispute ? { reason: b.dispute.reason, openedAt: new Date(b.dispute.openedAt).toISOString(), status: 'open' } : null,
+  };
+}
+
+/** Demo requests move along on their own: a visit is booked two minutes in, and it's fixed once the visit time has passed. */
+const DEMO_SCHEDULE_AFTER_MS = 2 * 60_000;
+
+function toMaintenance(state: State, m: NonNullable<State['maintenance']>[number], now: number): MaintenanceRequest | null {
+  const b = state.bookings.find((x) => x.id === m.bookingId);
+  const h = b ? sampleHome(b.listingId) : null;
+  if (!b || !h) return null;
+  const booked = !m.cancelled && now - m.createdAt >= DEMO_SCHEDULE_AFTER_MS;
+  // The day after the request, 10 am Lagos time (sooner for an emergency: 3 hours after it was sent).
+  const visitAt = m.urgency === 'emergency' ? m.createdAt + 3 * HOUR : lagosMidnight(addDays(lagosDate(new Date(m.createdAt)), 1)) + 10 * HOUR;
+  const fixed = booked && now > visitAt + 2 * HOUR;
+  return {
+    id: m.id,
+    bookingId: m.bookingId,
+    listing: { id: h.summary.id, slug: h.summary.slug, title: h.summary.title, area: h.summary.area, city: h.summary.city },
+    category: m.category,
+    urgency: m.urgency,
+    details: m.details,
+    status: m.cancelled ? 'cancelled' : fixed ? 'resolved' : booked ? 'scheduled' : 'received',
+    visitAt: booked ? new Date(visitAt).toISOString() : null,
+    note: booked ? 'Demo: a technician from the SkyHaven team will come. No one will actually visit.' : null,
+    createdAt: new Date(m.createdAt).toISOString(),
+    resolvedAt: fixed ? new Date(visitAt + 2 * HOUR).toISOString() : null,
   };
 }
 
@@ -252,6 +273,42 @@ export const sampleActivity = {
     b.releasedAt = Date.now();
     await store(state);
     return toBooking(b, Date.now())!;
+  },
+
+  async myMaintenance(token: string): Promise<MaintenanceRequest[]> {
+    const state = await load(token);
+    const now = Date.now();
+    return (state.maintenance ?? []).flatMap((m) => toMaintenance(state, m, now) ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async requestMaintenance(
+    token: string,
+    bookingId: string,
+    input: { category: MaintenanceCategory; urgency: MaintenanceUrgency; details: string },
+  ): Promise<MaintenanceRequest> {
+    const state = await load(token);
+    const b = ownBooking(state, bookingId);
+    const status = toBooking(b, Date.now())?.status;
+    if (status !== 'paid_held' && status !== 'disputed' && status !== 'released')
+      throw new ApiError('conflict', 'Maintenance opens once the rent for this home is paid.', 409);
+    const now = Date.now();
+    const open = (state.maintenance ?? []).filter((m) => ['received', 'scheduled'].includes(toMaintenance(state, m, now)?.status ?? ''));
+    if (open.length >= 3) throw new ApiError('conflict', 'You have 3 open demo requests. Cancel one to try another.', 409);
+    // Kept short: the whole demo lives in one cookie.
+    const row = { id: newId(`${SAMPLE_BOOKING_PREFIX}mr_`), bookingId, category: input.category, urgency: input.urgency, details: input.details.slice(0, 140), createdAt: now, cancelled: false };
+    state.maintenance = [...(state.maintenance ?? []), row];
+    await store(state);
+    return toMaintenance(state, row, now)!;
+  },
+
+  async cancelMaintenance(token: string, requestId: string): Promise<void> {
+    const state = await load(token);
+    const m = (state.maintenance ?? []).find((x) => x.id === requestId);
+    if (!m) throw new ApiError('not_found', 'Request not found.', 404);
+    const status = toMaintenance(state, m, Date.now())?.status;
+    if (status !== 'received' && status !== 'scheduled') throw new ApiError('conflict', 'This request is already closed.', 409);
+    m.cancelled = true;
+    await store(state);
   },
 
   async openDispute(token: string, bookingId: string, { reason }: { reason: string }): Promise<Booking> {

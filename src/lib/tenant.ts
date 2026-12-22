@@ -1,5 +1,5 @@
 import type { BookingStatus } from './domain';
-import type { Booking, Inspection } from './types';
+import type { Booking, Inspection, MaintenanceRequest } from './types';
 
 /** Bookings still in progress: shown first, with a progress tracker. */
 export const ACTIVE_BOOKING: readonly BookingStatus[] = ['pending_payment', 'paid_held', 'disputed'];
@@ -129,4 +129,57 @@ export function currentHome(bookings: Booking[], now: Date): CurrentHome | null 
     month: phase === 'living' ? Math.min(12, monthsDone + 1) : 0,
     renewalSoon: phase === 'living' && daysLeft <= RENEWAL_NOTICE_DAYS,
   };
+}
+
+// ---------- The home calendar ----------
+
+export type CalendarKind = 'rent' | 'move_in' | 'confirm' | 'renewal' | 'inspection' | 'repair';
+
+/** One date on the tenant's home calendar. `date` is the Lagos day; `at` is the exact time when there is one. */
+export interface CalendarEvent {
+  date: string;
+  at?: string;
+  kind: CalendarKind;
+  title: string;
+  detail?: string;
+  href?: string;
+}
+
+const lagosDay = (iso: string) => lagosDate(new Date(iso));
+const daysBefore = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * Everything dated about the tenant's home: rent paid, move-in, the last day to report a problem, the renewal
+ * reminder and renewal, upcoming inspections and repair visits. Sorted by day, then time.
+ */
+export function homeCalendar(
+  home: CurrentHome,
+  inspections: Inspection[],
+  maintenance: Pick<MaintenanceRequest, 'id' | 'category' | 'status' | 'visitAt' | 'listing'>[],
+  repairLabel: (category: MaintenanceRequest['category']) => string,
+): CalendarEvent[] {
+  const b = home.booking;
+  const booking = `/tenant/bookings/${b.id}`;
+  const events: CalendarEvent[] = [];
+  if (b.paidAt) events.push({ date: lagosDay(b.paidAt), at: b.paidAt, kind: 'rent', title: 'Rent paid', detail: b.listing.title, href: booking });
+  events.push({ date: b.moveInDate, kind: 'move_in', title: home.phase === 'living' ? 'Moved in' : 'Move-in day', detail: b.listing.title, href: booking });
+  if (home.phase !== 'living' && b.autoReleaseAt)
+    events.push({ date: lagosDay(b.autoReleaseAt), at: b.autoReleaseAt, kind: 'confirm', title: 'Last day to report a problem', detail: 'After this, the rent goes to the landlord', href: booking });
+  events.push({ date: daysBefore(home.renewsOn, RENEWAL_NOTICE_DAYS), kind: 'renewal', title: 'Renewal reminder', detail: 'Talk to your landlord about the next year', href: booking });
+  events.push({ date: home.renewsOn, kind: 'renewal', title: 'Rent renews', detail: b.listing.title, href: booking });
+  for (const i of inspections)
+    if (i.status === 'requested' || i.status === 'confirmed')
+      events.push({ date: lagosDay(i.slotAt), at: i.slotAt, kind: 'inspection', title: 'Inspection', detail: i.listing.title, href: `/tenant/homes/${i.listing.slug}` });
+  for (const m of maintenance)
+    if (m.visitAt && (m.status === 'scheduled' || m.status === 'resolved'))
+      events.push({ date: lagosDay(m.visitAt), at: m.visitAt, kind: 'repair', title: 'Repair visit', detail: repairLabel(m.category), href: '/tenant/maintenance' });
+  return events.sort((x, y) => x.date.localeCompare(y.date) || (x.at ?? '').localeCompare(y.at ?? ''));
+}
+
+/** Homes the tenant can ask for repairs on: paid for (held or under review), or moved into with the year still running. */
+export function securedHomes(bookings: Booking[], now: Date): Booking[] {
+  const today = lagosDate(now);
+  return bookings.filter(
+    (b) => b.status === 'paid_held' || b.status === 'disputed' || (b.status === 'released' && b.moveInDate <= today && aYearAfter(b.moveInDate) > today),
+  );
 }

@@ -177,6 +177,15 @@ export const MenuIcon = ({ className }: IconProps) => svg(className, <path d="M4
 export const PhoneIcon = ({ className }: IconProps) =>
   svg(className, <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" />);
 export const CloseIcon = ({ className }: IconProps) => svg(className, <path d="M18 6 6 18M6 6l12 12" />);
+export const ChevronLeftIcon = ({ className }: IconProps) => svg(className, <path d="m15 18-6-6 6-6" />);
+export const ChevronRightIcon = ({ className }: IconProps) => svg(className, <path d="m9 18 6-6-6-6" />);
+export const WrenchIcon = ({ className }: IconProps) =>
+  svg(className, <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9l-3.8 3.8z" />);
+export const MailIcon = ({ className }: IconProps) =>
+  svg(className, <><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></>);
+export const ClockIcon = ({ className }: IconProps) => svg(className, <><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></>);
+export const ChatIcon = ({ className }: IconProps) =>
+  svg(className, <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.1a8.4 8.4 0 0 1-.9-3.9A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5z" />);
 export const ChevronDownIcon = ({ className }: IconProps) => svg(className, <path d="m6 9 6 6 6-6" />);
 export const GridIcon = ({ className }: IconProps) =>
   svg(className, <><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>);

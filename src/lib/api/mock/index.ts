@@ -13,6 +13,7 @@ import type {
   ListingFees,
   ListingSummary,
   ListingType,
+  MaintenanceRequest,
   OwnershipDocKind,
   OwnListing,
   PolicyVersion,
@@ -168,6 +169,7 @@ interface Db {
   bookings: Map<string, BookingRow>;
   payments: Map<string, PaymentRow>;
   inspections: Map<string, { id: string; listingId: string; tenantId: string; slotAt: string; status: Inspection['status'] }>;
+  maintenance: Map<string, Omit<MaintenanceRequest, 'listing'> & { tenantId: string }>;
   saved: Set<string>;
   ledger: LedgerTxn[];
   otps: Map<string, { code: string; expiresAt: number; attempts: number; sentAt: number[] }>;
@@ -211,6 +213,7 @@ function createDb(): Db {
     bookings: new Map(),
     payments: new Map(),
     inspections: new Map(),
+    maintenance: new Map(),
     saved: new Set(),
     ledger: [],
     otps: new Map(),
@@ -564,6 +567,22 @@ function ownedListing(d: Db, user: UserRow, listingId: string) {
   const l = d.listings.get(listingId);
   if (!l || l.landlordId !== user.id) throw new ApiError('not_found', 'Listing not found.', 404);
   return l;
+}
+
+function maintenanceView(d: Db, m: Omit<MaintenanceRequest, 'listing'> & { tenantId: string }): MaintenanceRequest {
+  const l = d.listings.get(d.bookings.get(m.bookingId)?.listingId ?? '');
+  return {
+    id: m.id,
+    bookingId: m.bookingId,
+    category: m.category,
+    urgency: m.urgency,
+    details: m.details,
+    status: m.status,
+    visitAt: m.visitAt,
+    note: m.note,
+    createdAt: m.createdAt,
+    resolvedAt: m.resolvedAt,
+    listing: { id: l?.id ?? '', slug: l?.slug ?? '', title: l?.title ?? 'Your home', area: l?.area ?? '', city: l?.city ?? '' } };
 }
 
 function ownedBooking(d: Db, user: UserRow, bookingId: string) {
@@ -1060,6 +1079,37 @@ const mockImpl: MockApi = {
     b.status = 'disputed';
     b.dispute = { reason, openedAt: iso(now()), status: 'open' };
     return toBooking(d, b);
+  },
+
+  async myMaintenance(token) {
+    const d = db();
+    const user = tenantFor(d, token);
+    return [...d.maintenance.values()]
+      .filter((m) => m.tenantId === user.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((m) => maintenanceView(d, m));
+  },
+
+  async requestMaintenance(token, bookingId, input) {
+    const d = db();
+    const user = tenantFor(d, token);
+    const b = ownedBooking(d, user, bookingId);
+    if (!['paid_held', 'disputed', 'released'].includes(b.status))
+      throw new ApiError('conflict', 'Maintenance opens once the rent for this home is paid.', 409);
+    const open = [...d.maintenance.values()].filter((m) => m.tenantId === user.id && (m.status === 'received' || m.status === 'scheduled'));
+    if (open.length >= 5) throw new ApiError('conflict', 'You have 5 open requests. Our team will be in touch about those first.', 409);
+    const row = { id: id('mr'), bookingId, tenantId: user.id, ...input, status: 'received' as const, visitAt: null, note: null, createdAt: iso(now()), resolvedAt: null };
+    d.maintenance.set(row.id, row);
+    return maintenanceView(d, row);
+  },
+
+  async cancelMaintenance(token, requestId) {
+    const d = db();
+    const user = tenantFor(d, token);
+    const m = d.maintenance.get(requestId);
+    if (!m || m.tenantId !== user.id) throw new ApiError('not_found', 'Request not found.', 404);
+    if (m.status !== 'received' && m.status !== 'scheduled') throw new ApiError('conflict', 'This request is already closed.', 409);
+    m.status = 'cancelled';
   },
 
   async landlordProfile(token) {

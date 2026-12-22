@@ -1,5 +1,5 @@
 import type { BookingStatus, ListingStatus, MinorUnits } from './domain';
-import type { Currency, InspectionStatus, ListingType } from './types';
+import type { Currency, InspectionStatus, ListingType, MaintenanceCategory, MaintenanceStatus, MaintenanceUrgency } from './types';
 
 const moneyFormatters = new Map<string, Intl.NumberFormat>();
 
@@ -120,6 +120,29 @@ export const INSPECTION_STATUS_UI: Record<InspectionStatus, { label: string; ton
   done: { label: 'Done', tone: 'neutral' },
   no_show: { label: 'Missed', tone: 'warning' },
   cancelled: { label: 'Cancelled', tone: 'neutral' },
+};
+
+export const MAINTENANCE_STATUS_UI: Record<MaintenanceStatus, { label: string; tone: Tone }> = {
+  received: { label: 'Received', tone: 'info' },
+  scheduled: { label: 'Visit booked', tone: 'verified' },
+  resolved: { label: 'Fixed', tone: 'neutral' },
+  cancelled: { label: 'Cancelled', tone: 'neutral' },
+};
+
+export const MAINTENANCE_CATEGORY_LABEL: Record<MaintenanceCategory, string> = {
+  plumbing: 'Plumbing and water',
+  electrical: 'Electrical and power',
+  appliance: 'Appliances',
+  structure: 'Doors, windows and walls',
+  pest: 'Pests',
+  security: 'Locks and security',
+  other: 'Something else',
+};
+
+export const MAINTENANCE_URGENCY_UI: Record<MaintenanceUrgency, { label: string; hint: string; tone: Tone }> = {
+  emergency: { label: 'Emergency', hint: 'Unsafe, or no water, power or lock', tone: 'danger' },
+  soon: { label: 'Soon', hint: 'Within a few days', tone: 'warning' },
+  routine: { label: 'Routine', hint: 'When it suits', tone: 'neutral' },
 };
 
 export type { Tone };

@@ -10,6 +10,9 @@ import type {
   LandlordProfile,
   ListingDetail,
   ListingSummary,
+  MaintenanceCategory,
+  MaintenanceRequest,
+  MaintenanceUrgency,
   OwnListing,
   Payout,
   PayoutAccount,
@@ -97,6 +100,11 @@ export interface SkyHavenApi {
   getBooking(token: string, bookingId: string): Promise<Booking>;
   confirmMoveIn(token: string, bookingId: string): Promise<Booking>;
   openDispute(token: string, bookingId: string, input: { reason: string }): Promise<Booking>;
+  /** GET /me/maintenance, newest first. */
+  myMaintenance(token: string): Promise<MaintenanceRequest[]>;
+  /** POST /bookings/:id/maintenance: only for a home the tenant has paid for. */
+  requestMaintenance(token: string, bookingId: string, input: { category: MaintenanceCategory; urgency: MaintenanceUrgency; details: string }): Promise<MaintenanceRequest>;
+  cancelMaintenance(token: string, requestId: string): Promise<void>;
 
   // Landlord
   landlordProfile(token: string): Promise<LandlordProfile>;

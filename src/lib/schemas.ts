@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LISTING_TYPES, OWNERSHIP_DOC_KINDS } from './types';
+import { LISTING_TYPES, MAINTENANCE_CATEGORIES, MAINTENANCE_URGENCIES, OWNERSHIP_DOC_KINDS } from './types';
 
 /** Nigerian mobile numbers in local (0803…), short (803…) or international (+234…) form, normalised to +234. */
 export function normalisePhone(input: string): string | null {
@@ -181,6 +181,13 @@ export type ListingDraftInput = z.infer<typeof listingDraftSchema>;
 export const bookingSchema = z.object({
   listingId: z.string().min(1),
   moveInDate: z.iso.date('Pick a move-in date'),
+});
+
+export const maintenanceSchema = z.object({
+  bookingId: z.string().min(1, 'Choose the home'),
+  category: z.enum(MAINTENANCE_CATEGORIES, 'Choose what needs fixing'),
+  urgency: z.enum(MAINTENANCE_URGENCIES, 'Choose how urgent it is'),
+  details: z.string().trim().min(10, 'Tell us a little more: at least 10 characters').max(2000, 'Keep it under 2,000 characters'),
 });
 
 export const disputeSchema = z.object({

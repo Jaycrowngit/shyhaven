@@ -8,6 +8,7 @@ import {
   type ListingSummary,
   LISTING_TYPES,
   type ListingType,
+  type MaintenanceRequest,
   OWNERSHIP_DOC_KINDS,
   type OwnListing,
   type OwnershipDocKind,
@@ -246,6 +247,37 @@ export interface ApiInspection {
   slotAt: string;
   status: InspectionStatus;
   listing: ApiCard & { address: string | null };
+}
+
+/** GET /me/maintenance and POST /bookings/:id/maintenance. Dates come as ISO strings. */
+export interface ApiMaintenance {
+  id: string;
+  bookingId: string;
+  listing?: { id: string; slug: string; title: string; area: string | null; city: string | null };
+  category: MaintenanceRequest['category'];
+  urgency: MaintenanceRequest['urgency'];
+  details: string;
+  status: MaintenanceRequest['status'];
+  visitAt: string | null;
+  note: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export function toMaintenanceRequest(m: ApiMaintenance): MaintenanceRequest {
+  return {
+    id: m.id,
+    bookingId: m.bookingId,
+    listing: { id: m.listing?.id ?? '', slug: m.listing?.slug ?? '', title: m.listing?.title ?? 'Your home', area: m.listing?.area ?? '', city: m.listing?.city ?? '' },
+    category: m.category,
+    urgency: m.urgency,
+    details: m.details,
+    status: m.status,
+    visitAt: m.visitAt,
+    note: m.note,
+    createdAt: m.createdAt,
+    resolvedAt: m.resolvedAt,
+  };
 }
 
 export function toInspection(i: ApiInspection): Inspection {

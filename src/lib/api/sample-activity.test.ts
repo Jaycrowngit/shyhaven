@@ -19,12 +19,11 @@ const AMAKA = tokenFor('u_amaka');
 describe('sample-home demo for tenants', () => {
   beforeEach(() => jar.clear());
 
-  it('starts every tenant with saved homes, inspections and a paid rental', async () => {
+  it('starts every tenant with saved homes and inspections, still looking for a home', async () => {
     expect((await demo.savedListings(BOLA)).map((l) => l.id)).toEqual(['l_kubwa', 'l_bodija', 'l_yaba']);
     expect((await demo.myInspections(BOLA)).map((i) => i.status)).toEqual(['confirmed', 'requested', 'done']);
-    const [rental] = await demo.myBookings(BOLA);
-    expect(rental).toMatchObject({ status: 'paid_held', listing: { id: 'l_ogba', isSample: true } });
-    expect(rental!.address).toBeTruthy();
+    expect(await demo.myBookings(BOLA)).toEqual([]);
+    expect(await demo.myMaintenance(BOLA)).toEqual([]);
   });
 
   it('saves and unsaves sample homes, kept per account', async () => {
@@ -59,7 +58,36 @@ describe('sample-home demo for tenants', () => {
     await expect(demo.initPayment(BOLA, booking.id)).rejects.toThrow(/already paid/);
 
     expect((await demo.confirmMoveIn(BOLA, booking.id)).status).toBe('released');
-    expect(await demo.myBookings(BOLA)).toHaveLength(2);
+    expect(await demo.myBookings(BOLA)).toHaveLength(1);
+  });
+
+  it('takes repair requests once a sample home is paid for, and moves them along', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-21T09:00:00Z'));
+      const moveIn = '2027-01-10';
+      const booking = await demo.createBooking(BOLA, { listingId: 'l_enugu', moveInDate: moveIn });
+      const repair = { category: 'plumbing' as const, urgency: 'soon' as const, details: 'The kitchen tap drips all night long.' };
+      await expect(demo.requestMaintenance(BOLA, booking.id, repair)).rejects.toThrow(/once the rent for this home is paid/);
+      await demo.initPayment(BOLA, booking.id);
+
+      const sent = await demo.requestMaintenance(BOLA, booking.id, repair);
+      expect(sent).toMatchObject({ status: 'received', visitAt: null, listing: { id: 'l_enugu' } });
+      // Two minutes later the demo team has booked a visit for 10 am the next day (Lagos time)…
+      vi.setSystemTime(new Date('2026-12-21T09:03:00Z'));
+      expect((await demo.myMaintenance(BOLA))[0]).toMatchObject({ status: 'scheduled', visitAt: '2026-12-22T09:00:00.000Z' });
+      // …and once that visit is over, it's fixed.
+      vi.setSystemTime(new Date('2026-12-22T12:00:00Z'));
+      expect((await demo.myMaintenance(BOLA))[0]!.status).toBe('resolved');
+      await expect(demo.cancelMaintenance(BOLA, sent.id)).rejects.toThrow(/already closed/);
+
+      const another = await demo.requestMaintenance(BOLA, booking.id, { ...repair, category: 'electrical' });
+      await demo.cancelMaintenance(BOLA, another.id);
+      expect((await demo.myMaintenance(BOLA)).map((m) => m.status)).toEqual(['cancelled', 'resolved']);
+      expect(await demo.myMaintenance(AMAKA)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('only covers sample homes and its own bookings', async () => {

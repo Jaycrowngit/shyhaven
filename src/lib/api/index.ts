@@ -1,6 +1,7 @@
 import 'server-only';
 import { LISTINGS_SOURCE } from '../config';
 import type { SkyHavenApi } from './contract';
+import { ifLive } from './errors';
 import { httpApi } from './http';
 import { mockApi } from './mock';
 import { isSampleBooking, isSampleListing, sampleActivity } from './sample-activity';
@@ -28,6 +29,9 @@ const sampleMode: Pick<
   | 'getBooking'
   | 'confirmMoveIn'
   | 'openDispute'
+  | 'myMaintenance'
+  | 'requestMaintenance'
+  | 'cancelMaintenance'
 > = {
   searchListings: (params) => mockApi.searchListings(params),
   getListing: (slug) => mockApi.getListing(slug),
@@ -59,6 +63,15 @@ const sampleMode: Pick<
     isSampleBooking(bookingId) ? sampleActivity.confirmMoveIn(token, bookingId) : httpApi.confirmMoveIn(token, bookingId),
   openDispute: (token, bookingId, input) =>
     isSampleBooking(bookingId) ? sampleActivity.openDispute(token, bookingId, input) : httpApi.openDispute(token, bookingId, input),
+  myMaintenance: async (token) => {
+    // The API's maintenance routes may not be deployed yet: the demo still works without them.
+    const [demo, real] = await Promise.all([sampleActivity.myMaintenance(token), ifLive(httpApi.myMaintenance(token))]);
+    return [...demo, ...(real ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  requestMaintenance: (token, bookingId, input) =>
+    isSampleBooking(bookingId) ? sampleActivity.requestMaintenance(token, bookingId, input) : httpApi.requestMaintenance(token, bookingId, input),
+  cancelMaintenance: (token, requestId) =>
+    isSampleBooking(requestId) ? sampleActivity.cancelMaintenance(token, requestId) : httpApi.cancelMaintenance(token, requestId),
 };
 
 export const api: SkyHavenApi = LISTINGS_SOURCE === 'api' ? httpApi : { ...httpApi, ...sampleMode };

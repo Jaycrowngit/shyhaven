@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Form from 'next/form';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense, type ReactNode } from 'react';
@@ -8,22 +9,27 @@ import { Panel, PanelEmpty, StatCard } from '@/components/dashboard/panel';
 import { RentalCard } from '@/components/dashboard/rental-card';
 import { WelcomeCard } from '@/components/dashboard/welcome-card';
 import { ListingCard } from '@/components/listing-card';
-import { Badge, btn, CalendarIcon, card, CheckIcon, HeartIcon, HomeIcon, KeyIcon, PhoneIcon, PinIcon, SearchIcon, ShieldIcon, Skeleton, WalletIcon } from '@/components/ui';
-import { api } from '@/lib/api';
+import { Badge, btn, CalendarIcon, card, CheckIcon, HeartIcon, input, KeyIcon, PinIcon, SearchIcon, ShieldIcon, Skeleton, WalletIcon, WrenchIcon } from '@/components/ui';
+import { HelpCard } from '@/components/dashboard/help-card';
+import { HomeCalendar } from '@/components/dashboard/home-calendar';
+import { MaintenanceItem } from '@/components/dashboard/maintenance';
+import { api, ifLive } from '@/lib/api';
 import { requireTenant } from '@/lib/dal';
-import { formatDate, formatDateTime, formatMoney, timeUntil } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney, MAINTENANCE_CATEGORY_LABEL, timeUntil } from '@/lib/format';
 import {
   ACTIVE_BOOKING,
   bookingProgress,
   type CurrentHome,
   currentHome,
+  homeCalendar,
+  lagosDate,
   moneyHeld,
   type NextStep,
   nextStep,
   RENEWAL_NOTICE_DAYS,
   upcomingInspections,
 } from '@/lib/tenant';
-import type { Booking, ListingSummary } from '@/lib/types';
+import type { Booking, Inspection, ListingSummary, User } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Dashboard', robots: { index: false } };
 
@@ -44,31 +50,26 @@ async function Dashboard() {
   const { user, token } = await requireTenant('/tenant');
   const [bookings, inspections, saved] = await Promise.all([api.myBookings(token), api.myInspections(token), api.savedListings(token)]);
   const now = new Date();
+  // Two dashboards: looking for a home, then, from the moment the rent is paid, living in it.
+  const home = currentHome(bookings, now);
+  const data = { user, now, bookings, inspections, saved };
+  return home ? <HomeDashboard {...data} home={home} token={token} /> : <SearchDashboard {...data} />;
+}
+
+interface DashboardData {
+  user: User;
+  now: Date;
+  bookings: Booking[];
+  inspections: Inspection[];
+  saved: ListingSummary[];
+}
+
+/** Before a home is secured: find one, inspect it, pay for it. */
+function SearchDashboard({ user, now, bookings, inspections, saved }: DashboardData) {
   const step = nextStep(bookings, inspections, now);
   const active = bookings.filter((b) => ACTIVE_BOOKING.includes(b.status));
   const upcoming = upcomingInspections(inspections, now);
   const held = moneyHeld(bookings);
-  // From the moment the rent is paid, the dashboard is about their home, not the search.
-  const home = currentHome(bookings, now);
-  const stepBooking = 'booking' in step ? step.booking : null;
-  const showStep = step.kind !== 'start' && !(home && (step.kind === 'inspection' || stepBooking?.id === home.booking.id));
-  const otherRentals = home ? active.filter((b) => b.id !== home.booking.id) : active;
-
-  const inspectionsPanel = (
-    <Panel title="Upcoming inspections" href="/tenant/inspections">
-      {upcoming.length === 0 ? (
-        <PanelEmpty icon={<CalendarIcon />}>No visits booked.</PanelEmpty>
-      ) : (
-        <ul className="divide-y divide-border">
-          {upcoming.slice(0, 4).map((i) => (
-            <li key={i.id}>
-              <InspectionRow inspection={i} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -77,95 +78,197 @@ async function Dashboard() {
         user={user}
         now={now}
         action={
-          home ? (
-            <Link href={`/tenant/bookings/${home.booking.id}`} className={btn.accent}>
-              <HomeIcon className="h-[18px] w-[18px]" /> My home
-            </Link>
-          ) : (
-            <Link href="/tenant/homes" className={btn.accent}>
-              <SearchIcon className="h-[18px] w-[18px]" /> Find a home
-            </Link>
-          )
+          <Link href="/tenant/homes" className={btn.accent}>
+            <SearchIcon className="h-[18px] w-[18px]" /> Find a home
+          </Link>
         }
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        {home?.phase === 'living' ? (
+        <StatCard icon={<KeyIcon />} label="Active rentals" value={String(active.length)} href="/tenant/bookings" />
+        <StatCard icon={<ShieldIcon />} tone="verified" label="Held safely" value={formatMoney(held)} href="/tenant/bookings" />
+        <StatCard icon={<CalendarIcon />} tone="accent" label="Inspections" value={String(upcoming.length)} href="/tenant/inspections" />
+        <StatCard icon={<HeartIcon />} tone="navy" label="Saved homes" value={String(saved.length)} href="/tenant/saved" />
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          {step.kind !== 'start' && <NextStepCard step={step} now={now} />}
+          <Panel title="Your rentals" href="/tenant/bookings">
+            {active.length === 0 ? (
+              <PanelEmpty
+                icon={<KeyIcon />}
+                action={
+                  <Link href="/tenant/homes" className={`${btn.secondary} ${btn.small}`}>
+                    Browse homes
+                  </Link>
+                }
+              >
+                No rentals in progress.
+              </PanelEmpty>
+            ) : (
+              <ul className="divide-y divide-border">
+                {active.map((b) => (
+                  <li key={b.id}>
+                    <RentalCard booking={b} flat />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <Panel title="Upcoming inspections" href="/tenant/inspections">
+          {upcoming.length === 0 ? (
+            <PanelEmpty icon={<CalendarIcon />}>No visits booked.</PanelEmpty>
+          ) : (
+            <ul className="divide-y divide-border">
+              {upcoming.slice(0, 4).map((i) => (
+                <li key={i.id}>
+                  <InspectionRow inspection={i} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      <Panel title="Saved homes" href={saved.length ? '/tenant/saved' : undefined} linkLabel={`View all ${saved.length}`}>
+        {saved.length === 0 ? <PanelEmpty icon={<HeartIcon />}>Tap the heart on a home to save it here.</PanelEmpty> : <SavedStrip homes={saved} />}
+      </Panel>
+    </div>
+  );
+}
+
+const shortDate = (date: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
+
+/** After the rent is paid: the home, its calendar, repairs, and SkyHaven's help line. */
+async function HomeDashboard({ user, now, bookings, inspections, home, token }: DashboardData & { home: CurrentHome; token: string }) {
+  // Maintenance is newer than the rest of the API: if it isn't reachable, the dashboard still shows.
+  const [maintenance, cities] = await Promise.all([
+    ifLive(api.myMaintenance(token))
+      .catch(() => null)
+      .then((m) => m ?? []),
+    api.cities().catch(() => [] as string[]),
+  ]);
+  const today = lagosDate(now);
+  const step = nextStep(bookings, inspections, now);
+  const stepBooking = 'booking' in step ? step.booking : null;
+  const showStep = step.kind !== 'start' && step.kind !== 'inspection' && stepBooking?.id !== home.booking.id;
+  const otherRentals = bookings.filter((b) => ACTIVE_BOOKING.includes(b.status) && b.id !== home.booking.id);
+  const held = moneyHeld(bookings);
+  const openRepairs = maintenance.filter((m) => m.status === 'received' || m.status === 'scheduled');
+  const nextVisit = openRepairs.flatMap((m) => (m.status === 'scheduled' && m.visitAt ? [m.visitAt] : [])).sort()[0];
+  const events = homeCalendar(home, inspections, maintenance, (c) => MAINTENANCE_CATEGORY_LABEL[c]);
+  const next = events.find((e) => e.date >= today);
+  const bookingHref = `/tenant/bookings/${home.booking.id}`;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <WelcomeCard
+        portal="tenant"
+        user={user}
+        now={now}
+        action={
+          <Link href="/tenant/maintenance#new" className={btn.accent}>
+            <WrenchIcon className="h-[18px] w-[18px]" /> Request a repair
+          </Link>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {home.phase === 'living' ? (
           <StatCard
             icon={<CalendarIcon />}
             tone="accent"
             label="Rent renews in"
             value={home.daysLeft > RENEWAL_NOTICE_DAYS ? `${Math.floor(home.daysLeft / 30.4)} months` : `${home.daysLeft} days`}
             hint={formatDate(home.renewsOn)}
-            href={`/tenant/bookings/${home.booking.id}`}
+            href={bookingHref}
           />
-        ) : home ? (
+        ) : (
           <StatCard
             icon={<KeyIcon />}
             tone="accent"
             label={home.phase === 'confirm' ? 'Move-in' : 'Move-in in'}
             value={home.phase === 'confirm' ? 'Confirm it' : `${home.daysToMoveIn} ${home.daysToMoveIn === 1 ? 'day' : 'days'}`}
             hint={formatDate(home.booking.moveInDate)}
-            href={`/tenant/bookings/${home.booking.id}`}
+            href={bookingHref}
           />
-        ) : (
-          <StatCard icon={<KeyIcon />} label="Active rentals" value={String(active.length)} href="/tenant/bookings" />
         )}
-        {home && !held ? (
-          <StatCard icon={<WalletIcon />} tone="verified" label="Rent paid" value={formatMoney(home.booking.price.rent, home.booking.currency)} hint="For this year" href={`/tenant/bookings/${home.booking.id}`} />
+        {held ? (
+          <StatCard icon={<ShieldIcon />} tone="verified" label="Held safely" value={formatMoney(held)} hint="Until you confirm move-in" href={bookingHref} />
         ) : (
-          <StatCard icon={<ShieldIcon />} tone="verified" label="Held safely" value={formatMoney(held)} href="/tenant/bookings" />
+          <StatCard icon={<WalletIcon />} tone="verified" label="Rent paid" value={formatMoney(home.booking.price.rent, home.booking.currency)} hint="For this year" href={bookingHref} />
         )}
-        <StatCard icon={<CalendarIcon />} tone={home ? 'primary' : 'accent'} label="Inspections" value={String(upcoming.length)} href="/tenant/inspections" />
-        <StatCard icon={<HeartIcon />} tone="navy" label="Saved homes" value={String(saved.length)} href="/tenant/saved" />
+        <StatCard
+          icon={<WrenchIcon />}
+          label="Open repairs"
+          value={String(openRepairs.length)}
+          hint={nextVisit ? `Visit ${shortDate(lagosDate(new Date(nextVisit)))}` : openRepairs.length ? 'Visit being arranged' : 'Nothing to fix'}
+          href="/tenant/maintenance"
+        />
+        <StatCard
+          icon={<CalendarIcon />}
+          tone="navy"
+          label="Next date"
+          value={next ? (next.date === today ? 'Today' : shortDate(next.date)) : 'None'}
+          hint={next?.title}
+          href={next?.href}
+        />
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
-          {home && <HomeCard home={home} />}
+          <HomeCard home={home} />
           {showStep && <NextStepCard step={step} now={now} />}
 
-          {(!home || otherRentals.length > 0) && (
-            <Panel title="Your rentals" href="/tenant/bookings">
-              {otherRentals.length === 0 ? (
-                <PanelEmpty
-                  icon={<KeyIcon />}
-                  action={
-                    <Link href="/tenant/homes" className={`${btn.secondary} ${btn.small}`}>
-                      Browse homes
-                    </Link>
-                  }
-                >
-                  No rentals in progress.
-                </PanelEmpty>
-              ) : (
-                <ul className="divide-y divide-border">
-                  {otherRentals.map((b) => (
-                    <li key={b.id}>
-                      <RentalCard booking={b} flat />
-                    </li>
-                  ))}
-                </ul>
-              )}
+          <Panel title="Calendar">
+            <HomeCalendar events={events} today={today} />
+          </Panel>
+
+          <Panel title="Maintenance" href="/tenant/maintenance">
+            {openRepairs.length === 0 ? (
+              <PanelEmpty
+                icon={<WrenchIcon />}
+                action={
+                  <Link href="/tenant/maintenance#new" className={`${btn.secondary} ${btn.small}`}>
+                    Report a problem
+                  </Link>
+                }
+              >
+                Nothing needs fixing right now.
+              </PanelEmpty>
+            ) : (
+              <ul className="divide-y divide-border">
+                {openRepairs.slice(0, 3).map((m) => (
+                  <li key={m.id}>
+                    <MaintenanceItem request={m} compact />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          {otherRentals.length > 0 && (
+            <Panel title="Your other rentals" href="/tenant/bookings">
+              <ul className="divide-y divide-border">
+                {otherRentals.map((b) => (
+                  <li key={b.id}>
+                    <RentalCard booking={b} flat />
+                  </li>
+                ))}
+              </ul>
             </Panel>
           )}
         </div>
 
-        {home ? (
-          <div className="flex min-w-0 flex-col gap-6">
-            <TenancyPanel home={home} />
-            {upcoming.length > 0 && inspectionsPanel}
-          </div>
-        ) : (
-          inspectionsPanel
-        )}
+        <div className="flex min-w-0 flex-col gap-6">
+          <HelpCard />
+          <TenancyPanel home={home} />
+          <RentForSomeone cities={cities} />
+        </div>
       </div>
-
-      {(!home || home.renewalSoon || saved.length > 0) && (
-        <Panel title="Saved homes" href={saved.length ? '/tenant/saved' : undefined} linkLabel={`View all ${saved.length}`}>
-          {saved.length === 0 ? <PanelEmpty icon={<HeartIcon />}>Tap the heart on a home to save it here.</PanelEmpty> : <SavedStrip homes={saved} />}
-        </Panel>
-      )}
     </div>
   );
 }
@@ -182,13 +285,7 @@ const HOME_BADGE: Record<CurrentHome['phase'], { tone: 'verified' | 'warning'; l
  */
 function HomeCard({ home }: { home: CurrentHome }) {
   const b = home.booking;
-  const contact = b.landlordContact;
   const badge = HOME_BADGE[home.phase];
-  const call = contact && (
-    <a href={`tel:${contact.phone.replace(/\s+/g, '')}`} className={`${home.phase === 'confirm' ? btn.secondary : btn.primary} ${btn.small}`}>
-      <PhoneIcon className="h-4 w-4" /> Call {contact.name.split(' ')[0]}
-    </a>
-  );
   return (
     <section aria-labelledby="your-home" className={`${card} overflow-hidden rounded-2xl`}>
       <div className="grid sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
@@ -253,7 +350,6 @@ function HomeCard({ home }: { home: CurrentHome }) {
                 Confirm move-in
               </Link>
             )}
-            {call}
             <Link href={`/tenant/bookings/${b.id}`} className={`${btn.secondary} ${btn.small}`}>
               {home.phase === 'confirm' ? 'Report a problem' : 'View details'}
             </Link>
@@ -270,6 +366,41 @@ function HomeCard({ home }: { home: CurrentHome }) {
           </Link>
         </div>
       )}
+    </section>
+  );
+}
+
+/** For a tenant who already has their home: find one for family or a friend, starting from a location. */
+function RentForSomeone({ cities }: { cities: string[] }) {
+  return (
+    <section aria-labelledby="for-someone" className={`${card} flex flex-col gap-4 rounded-2xl p-5`}>
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-[color-mix(in_srgb,var(--sh-accent)_70%,var(--sh-text))]">
+          <KeyIcon className="h-5 w-5" />
+        </span>
+        <div className="flex flex-col gap-0.5">
+          <h2 id="for-someone" className="font-display text-base font-bold text-heading">
+            Renting for someone else?
+          </h2>
+          <p className="text-sm text-muted">Find a verified home for family or a friend, with the same protected rent.</p>
+        </div>
+      </div>
+      <Form action="/tenant/homes" className="flex flex-col gap-2.5">
+        <label htmlFor="for-someone-city" className="text-sm font-semibold">
+          Pick a location
+        </label>
+        <select id="for-someone-city" name="city" defaultValue="" className={input}>
+          <option value="">Anywhere in Nigeria</option>
+          {cities.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className={btn.secondary}>
+          <SearchIcon className="h-4 w-4" /> Find homes
+        </button>
+      </Form>
     </section>
   );
 }

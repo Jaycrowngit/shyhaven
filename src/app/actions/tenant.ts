@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { api, isApiError } from '@/lib/api';
 import { requireTenant } from '@/lib/dal';
 import type { FormState } from '@/lib/form-state';
-import { bookingSchema, disputeSchema, fieldErrors, inspectionSchema } from '@/lib/schemas';
+import { bookingSchema, disputeSchema, fieldErrors, inspectionSchema, maintenanceSchema } from '@/lib/schemas';
 
 const message = (e: unknown, fallback: string) => (isApiError(e) ? e.message : fallback);
 
@@ -74,6 +74,41 @@ export async function confirmMoveInAction(bookingId: string): Promise<FormState>
   updateTag('listings');
   refresh();
   return { success: 'Thanks. We’ve released the rent to your landlord. Welcome home.' };
+}
+
+export async function requestMaintenanceAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { token } = await requireTenant('/tenant/maintenance');
+  const parsed = maintenanceSchema.safeParse({
+    bookingId: formData.get('bookingId'),
+    category: formData.get('category'),
+    urgency: formData.get('urgency'),
+    details: formData.get('details'),
+  });
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+  const { bookingId, ...input } = parsed.data;
+  try {
+    await api.requestMaintenance(token, bookingId, input);
+  } catch (e) {
+    return { error: message(e, 'We couldn’t send your request. Please try again.') };
+  }
+  refresh();
+  return {
+    success:
+      input.urgency === 'emergency'
+        ? 'Request sent. For an emergency, also call us now so we can act at once.'
+        : 'Request sent. Our team will contact you to book a visit.',
+  };
+}
+
+export async function cancelMaintenanceAction(requestId: string): Promise<FormState> {
+  const { token } = await requireTenant('/tenant/maintenance');
+  try {
+    await api.cancelMaintenance(token, requestId);
+  } catch (e) {
+    return { error: message(e, 'We couldn’t cancel the request. Please try again.') };
+  }
+  refresh();
+  return { success: 'Request cancelled.' };
 }
 
 export async function openDisputeAction(_prev: FormState, formData: FormData): Promise<FormState> {

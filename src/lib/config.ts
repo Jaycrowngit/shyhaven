@@ -31,6 +31,10 @@ export const SITE_URL = (
 /** How tenants and landlords reach the SkyHaven team. The dashboard's "Need help?" card stays hidden until one is set. */
 export const SUPPORT_PHONE = process.env.SUPPORT_PHONE?.trim() || '';
 export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL?.trim() || '';
+/** WhatsApp number for the help card, e.g. +2348012345678. Optional: the WhatsApp button stays hidden without it. */
+export const SUPPORT_WHATSAPP = process.env.SUPPORT_WHATSAPP?.trim() || '';
+/** When the team answers, e.g. "Mon to Sat, 8am to 6pm". Optional. */
+export const SUPPORT_HOURS = process.env.SUPPORT_HOURS?.trim() || '';
 
 /** SkyHaven's registration number with the Corporate Affairs Commission (CAC), shown in the site footer. Hidden while empty. */
 export const RC_NUMBER = process.env.SKYHAVEN_RC_NUMBER?.trim().replace(/^RC\s*/i, '') || '';

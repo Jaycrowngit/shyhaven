@@ -124,6 +124,32 @@ export interface Inspection {
   status: InspectionStatus;
 }
 
+// ---------- Maintenance ----------
+
+export const MAINTENANCE_CATEGORIES = ['plumbing', 'electrical', 'appliance', 'structure', 'pest', 'security', 'other'] as const;
+export type MaintenanceCategory = (typeof MAINTENANCE_CATEGORIES)[number];
+export const MAINTENANCE_URGENCIES = ['emergency', 'soon', 'routine'] as const;
+export type MaintenanceUrgency = (typeof MAINTENANCE_URGENCIES)[number];
+/** received → scheduled (a visit is booked) → resolved. The tenant can cancel until then. */
+export type MaintenanceStatus = 'received' | 'scheduled' | 'resolved' | 'cancelled';
+
+/** A tenant's repair request for the home they rent. The SkyHaven team arranges it with the landlord. */
+export interface MaintenanceRequest {
+  id: string;
+  bookingId: string;
+  listing: { id: string; slug: string; title: string; area: string; city: string };
+  category: MaintenanceCategory;
+  urgency: MaintenanceUrgency;
+  details: string;
+  status: MaintenanceStatus;
+  /** When someone is coming, once the team has booked it. */
+  visitAt: string | null;
+  /** The team's note, e.g. who is coming. */
+  note: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
 /** What the tenant pays. Commission and landlord payout are never sent to tenants. */
 export interface TenantPrice {
   rent: MinorUnits;

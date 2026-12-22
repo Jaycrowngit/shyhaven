@@ -8,12 +8,14 @@ import {
   type ApiCard,
   type ApiInspection,
   type ApiListingDetail,
+  type ApiMaintenance,
   type ApiOwnListing,
   type ApiSearchPage,
   toBooking,
   toInspection,
   toListingDetail,
   toListingSummary,
+  toMaintenanceRequest,
   toOwnListing,
   toSearchResult,
 } from './from-api';
@@ -161,6 +163,11 @@ export const httpApi: SkyHavenApi = {
   getBooking: async (token, bookingId) => toBooking(await get<ApiBooking>(`/bookings/${bookingId}`, { token })),
   confirmMoveIn: (token, bookingId) => post(`/bookings/${bookingId}/confirm-move-in`, { token }),
   openDispute: (token, bookingId, body) => post(`/bookings/${bookingId}/disputes`, { token, body }),
+  myMaintenance: async (token) => (await get<ApiMaintenance[]>('/me/maintenance', { token })).map(toMaintenanceRequest),
+  requestMaintenance: async (token, bookingId, body) => toMaintenanceRequest(await post<ApiMaintenance>(`/bookings/${bookingId}/maintenance`, { token, body })),
+  cancelMaintenance: async (token, requestId) => {
+    await post(`/maintenance/${requestId}/cancel`, { token });
+  },
 
   landlordProfile: (token) => get('/landlord/profile', { token }),
   startKyc: (token) => post('/kyc/sessions', { token }),
