@@ -24,3 +24,6 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:30
 /** How tenants and landlords reach the SkyHaven team. The dashboard's "Need help?" card stays hidden until one is set. */
 export const SUPPORT_PHONE = process.env.SUPPORT_PHONE?.trim() || '';
 export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL?.trim() || '';
+
+/** SkyHaven's registration number with the Corporate Affairs Commission (CAC), shown in the site footer. Hidden while empty. */
+export const RC_NUMBER = process.env.SKYHAVEN_RC_NUMBER?.trim().replace(/^RC\s*/i, '') || '';

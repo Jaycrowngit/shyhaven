@@ -1,6 +1,10 @@
 import { cacheLife } from 'next/cache';
 import Link from 'next/link';
+import { RC_NUMBER, SITE_URL } from '@/lib/config';
 import { Logo } from './logo';
+
+/** The site's address without the scheme, e.g. skyhaven.ng. */
+const WEBSITE = SITE_URL.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 const COLUMNS = [
   {
@@ -55,11 +59,23 @@ export function SiteFooter() {
           </nav>
         ))}
       </div>
-      <div className="shell flex flex-col gap-2 border-t border-white/10 py-6 text-sm text-white/55 sm:flex-row sm:justify-between">
-        <p>
-          © <Year /> SkyHaven. All rights reserved.
-        </p>
-        <p>Made for renters and landlords in Nigeria.</p>
+      <div className="shell flex flex-col gap-2 border-t border-white/10 py-6 text-sm text-white/55 md:flex-row md:justify-between md:gap-6">
+        <div className="flex flex-col gap-1">
+          <p>
+            © <Year /> SkyHaven. All rights reserved.
+          </p>
+          {RC_NUMBER && (
+            <p>
+              Registered in Nigeria with the Corporate Affairs Commission (CAC) · <span className="font-semibold text-white/75">RC {RC_NUMBER}</span>
+            </p>
+          )}
+        </div>
+        <div className="flex flex-col gap-1 md:items-end">
+          <a href={SITE_URL} className="w-fit font-semibold text-white/75 transition-colors hover:text-white">
+            {WEBSITE}
+          </a>
+          <p>Made for renters and landlords in Nigeria.</p>
+        </div>
       </div>
     </footer>
   );

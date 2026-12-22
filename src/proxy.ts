@@ -92,8 +92,27 @@ function withSession(response: NextResponse, tokens: Tokens) {
   return response;
 }
 
+type Refreshed = Tokens | 'rejected' | null;
+
+/**
+ * Refreshes in flight or just finished, by refresh token. A page load fires several requests at once (the page,
+ * prefetches, other tabs), all carrying the same expired session; they share one call to the API, because the API
+ * rotates the token on every use and an old one coming back later reads as theft.
+ */
+const inFlight = new Map<string, Promise<Refreshed>>();
+const SHARE_FOR_MS = 10_000;
+
 /** New tokens; 'rejected' when the API refuses the refresh token; null when the API can't be reached. */
-async function refreshTokens(request: NextRequest, refreshToken: string): Promise<Tokens | 'rejected' | null> {
+function refreshTokens(request: NextRequest, refreshToken: string): Promise<Refreshed> {
+  const shared = inFlight.get(refreshToken);
+  if (shared) return shared;
+  const call = callRefresh(request, refreshToken);
+  inFlight.set(refreshToken, call);
+  void call.finally(() => setTimeout(() => inFlight.delete(refreshToken), SHARE_FOR_MS));
+  return call;
+}
+
+async function callRefresh(request: NextRequest, refreshToken: string): Promise<Refreshed> {
   try {
     const internalKey = process.env.API_INTERNAL_KEY;
     const visitorIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();

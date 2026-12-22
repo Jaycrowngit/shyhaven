@@ -10,7 +10,7 @@ export const NAV_LINKS = [
   { href: '/homes', label: 'Find a Home' },
   { href: '/how-it-works', label: 'How It Works' },
   { href: '/trust-and-safety', label: 'Trust & Safety' },
-  { href: '/landlords', label: 'For Landlords' },
+  { href: '/landlords', label: 'Landlords/Tenants' },
   { href: '/about', label: 'About Us' },
 ];
 

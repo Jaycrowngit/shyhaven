@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { About } from '@/components/landing/about';
 import { Faq } from '@/components/landing/faq';
+import { Leadership } from '@/components/landing/leadership';
 import { GetStarted } from '@/components/landing/get-started';
 import { PageHero } from '@/components/landing/page-hero';
 import { Partners } from '@/components/landing/partners';
@@ -19,6 +20,7 @@ export default function AboutPage() {
         money.
       </PageHero>
       <About />
+      <Leadership />
       <Faq />
       <Partners />
       <GetStarted />

@@ -5,6 +5,10 @@ import type { NextConfig } from "next";
  * never resizes images from anywhere else. PHOTO_CDN_URL is the API's CDN_URL, e.g. https://pub-xxxx.r2.dev
  */
 const photoHost = process.env.PHOTO_CDN_URL ? new URL(process.env.PHOTO_CDN_URL) : null;
+if (!photoHost && process.env.VERCEL) {
+  // Without it, profile and listing photos from R2 are refused by the image optimizer (400 INVALID_IMAGE_OPTIMIZE_REQUEST).
+  console.warn('⚠ PHOTO_CDN_URL is not set: uploaded photos will not show. Set it to the API\'s CDN_URL and redeploy.');
+}
 
 const nextConfig: NextConfig = {
   images: {
